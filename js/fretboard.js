@@ -205,25 +205,31 @@
     drawNeck(x, s) {
       // cabeça com espessura: lateral deslocada + face com veio e verniz
       const hh = t => 31 + 6 * Math.min(1, t / 150);
-      const HS = .55; const headPath = (dx, dy) => { x.beginPath(); x.moveTo(dx, -hh(0) + dy); x.lineTo(158 * HS + dx, -hh(158) + dy); x.bezierCurveTo(182 * HS + dx, -hh(170) + dy, 196 * HS + dx, -22 + dy, 196 * HS + dx, dy); x.bezierCurveTo(196 * HS + dx, 22 + dy, 182 * HS + dx, hh(170) + dy, 158 * HS + dx, hh(158) + dy); x.lineTo(dx, hh(0) + dy); x.closePath(); };
+      const HS = .55;
+      // Cabeça arredondada inclusive onde o braço termina: em vez do degrau reto na
+      // pestana, um CÔNCAVO (voluta) sobe do braço e abre suavemente para a parte
+      // maior das cravelhas, dos dois lados — sem quina na transição.
+      const headPath = (dx, dy) => { x.beginPath();
+        x.moveTo(dx, -24.9 + dy);                                                        // largura do braço na pestana
+        x.bezierCurveTo(9 + dx, -25.2 + dy, 15 + dx, -36.8 + dy, 30 + dx, -36.9 + dy);  // côncavo subindo
+        x.lineTo(84 + dx, -37.2 + dy);
+        x.bezierCurveTo(100 + dx, -37 + dy, 108 + dx, -24 + dy, 108 + dx, dy);           // topo arredondado
+        x.bezierCurveTo(108 + dx, 24 + dy, 100 + dx, 37 + dy, 84 + dx, 37.2 + dy);
+        x.lineTo(30 + dx, 36.9 + dy);
+        x.bezierCurveTo(15 + dx, 36.8 + dy, 9 + dx, 25.2 + dy, dx, 24.9 + dy);           // côncavo do outro lado
+        x.closePath(); };
       x.save(); x.translate(-4, 16); headPath(0, 0); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill(); x.restore();
       // parte de baixo da cabeça (underside): espessura visível abaixo da face
       { // underside arredondado: degradê contínuo + borda macia (perfil curvo, sem degraus)
         const ug = x.createLinearGradient(0, 34, -14, -52);
         ug.addColorStop(0, '#151009'); ug.addColorStop(.45, '#2c1e12'); ug.addColorStop(.78, '#45301c'); ug.addColorStop(1, '#5a3f24');
-        x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 7; x.shadowOffsetX = -3; x.shadowOffsetY = -4;
-        headPath(-6.8, -10.1); x.fillStyle = ug; x.fill(); x.restore();
-        // brilho curvo acompanhando a barriga da cabeça
+        headPath(-6.8, -10.1); x.fillStyle = ug; x.fill();
+        // brilho curvo acompanhando a barriga da cabeça e o côncavo da voluta
         x.save(); x.lineCap = 'round'; x.shadowColor = 'rgba(255,205,150,.35)'; x.shadowBlur = 5;
-        x.beginPath(); x.moveTo(-5, -hh(0) - 7);
-        x.bezierCurveTo(38, -hh(90) - 10.5, 82, -hh(158) - 8, 102, -16);
+        x.beginPath(); x.moveTo(-4, -32);
+        x.bezierCurveTo(6, -43, 34, -47.5, 68, -46);
+        x.bezierCurveTo(88, -45, 100, -34, 103, -18);
         x.strokeStyle = 'rgba(255,214,165,.28)'; x.lineWidth = 2.6; x.stroke(); x.restore();
-        // canto arredondado da cabeça junto à pestana (sem quina)
-        x.save(); x.translate(-3.5, -hh(0) - 5.5); x.rotate(.62);
-        const cg = x.createRadialGradient(-3, -3, 1, 0, 0, 12);
-        cg.addColorStop(0, '#5a3f24'); cg.addColorStop(.6, '#33220f'); cg.addColorStop(1, '#170f08');
-        x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 6;
-        x.beginPath(); x.ellipse(0, 0, 11.5, 7.2, 0, 0, 7); x.fillStyle = cg; x.fill(); x.restore();
       }
       headPath(0, 0);
       const hg = x.createLinearGradient(0, -42, 60, 42); hg.addColorStop(0, '#241a12'); hg.addColorStop(.45, '#17110c'); hg.addColorStop(1, '#0c0906');
@@ -240,11 +246,7 @@
       // braço (madeira) e espelho; a parte inferior 3D aparece SÓ do lado da câmera
       // (lado esquerdo da tela = borda -y do mundo), como no modelo
       const L = 462;
-      // sombra suave do braço projetada no fundo, deslocada para o lado da câmera
-      x.save(); x.translate(-7, -11); x.beginPath(); x.moveTo(0, -fbh(0) - 4);
-      for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 4);
-      for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 4); x.closePath();
-      x.fillStyle = 'rgba(0,0,0,.42)'; x.fill(); x.restore();
+      // sem sombra projetada debaixo do braço (pedido da W): só a lateral 3D
       // lateral inferior ARREDONDADA (perfil em C): espessura aparente varia em curva
       // suave ao longo do braço e o sombreamento é um degradê contínuo — sem degraus,
       // sem quina dura entre o espelho e a parte de baixo.
@@ -260,8 +262,7 @@
       { const ng = x.createLinearGradient(0, -52, 0, -14);
         ng.addColorStop(0, '#140d07'); ng.addColorStop(.38, '#2b1c10'); ng.addColorStop(.68, '#4a3018');
         ng.addColorStop(.88, '#6b4826'); ng.addColorStop(1, '#7d5730');
-        x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 8; x.shadowOffsetX = -3; x.shadowOffsetY = -5;
-        sidePath(); x.fillStyle = ng; x.fill(); x.restore(); }
+        sidePath(); x.fillStyle = ng; x.fill(); }
       // veio discreto seguindo a curva do perfil
       x.save(); sidePath(); x.clip();
       for (const fr of [.3, .55, .8]) { x.strokeStyle = fr === .55 ? 'rgba(255,205,150,.10)' : 'rgba(0,0,0,.20)'; x.lineWidth = 1;
@@ -272,6 +273,24 @@
       x.save(); x.lineCap = 'round'; x.shadowColor = 'rgba(255,220,170,.4)'; x.shadowBlur = 5;
       x.beginPath(); for (let d = 0; d <= L; d += 16) { const px2 = -d - 1.2, py2 = -fbh(d) - 3.4; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
       x.strokeStyle = 'rgba(245,230,200,.38)'; x.lineWidth = 2.4; x.stroke(); x.restore();
+      // VOLUTA: côncavo subindo do braço para a cabeça das cravelhas — a lateral
+      // inferior do braço engrossa em curva oca e encontra a parte de baixo da
+      // cabeça sem degrau, como num violão de verdade.
+      { const vg = x.createLinearGradient(-46, -24, 26, -48);
+        vg.addColorStop(0, '#3a2614'); vg.addColorStop(.45, '#2b1c10'); vg.addColorStop(.8, '#1c1209'); vg.addColorStop(1, '#120b06');
+        x.beginPath();
+        let q = sideOuter(52); x.moveTo(q[0], q[1]);
+        for (let d = 44; d >= 0; d -= 8) { q = sideOuter(d); x.lineTo(q[0], q[1]); }
+        x.bezierCurveTo(4, -34.5, 9, -45, 24, -46.6);       // o côncavo (curva oca)
+        x.lineTo(30, -36.9);                                 // sobe até a face da cabeça
+        x.bezierCurveTo(15, -36.8, 9, -25.2, 0, -24.9);      // volta pelo côncavo da face
+        x.lineTo(-52, -fbh(52) - 2);
+        x.closePath(); x.fillStyle = vg; x.fill();
+        // luz macia ao longo do côncavo, marcando a curva
+        x.save(); x.lineCap = 'round'; x.shadowColor = 'rgba(255,220,170,.35)'; x.shadowBlur = 4;
+        x.beginPath(); q = sideOuter(10); x.moveTo(q[0], q[1]);
+        x.bezierCurveTo(4, -34.5, 9, -45, 24, -46.6);
+        x.strokeStyle = 'rgba(245,230,200,.30)'; x.lineWidth = 2.2; x.stroke(); x.restore(); }
       // pontinhos laterais (side dots) no meio da curva
       x.fillStyle = 'rgba(240,232,214,.9)';
       for (const m of [3, 5, 7, 9, 12, 15, 17]) { const cd = (D(m - 1) + D(m)) / 2, t = thick(cd);

@@ -2,7 +2,9 @@
  * que W encaminhou, adaptada ao aplicativo: biblioteca/modos/tom do Soprano,
  * letra embaixo da tablatura, verde-limão padrão com troca de cor, câmera que
  * acompanha/aproxima nas notas e bolinha de pingue-pongue pousando no som.
- * Acordes ao fundo = segundo violão invisível: só a corda do solo anima. */
+ * Acordes ao fundo = segundo violão invisível: só a corda do solo anima.
+ * Exceção (pedido de W): no modo solo + tônica/baixo, o baixo TAMBÉM anima
+ * no braço, com outra bolinha e outra cor, para destacar as notas dele. */
 (function (G) {
   'use strict';
   const DH = (G.DH = G.DH || {});
@@ -22,6 +24,18 @@
     return ACC;
   };
   DH.getAccent = () => ACC;
+  /* cor do baixo: a mais distante da cor do solo, para destacar sempre */
+  const BASS_PALETTE = ['#ff4d7a', '#2f9bff', '#f2b233', '#a56bff', '#19c98a', '#ff7a1a'];
+  const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  function bassColor() {
+    const a = hexRgb(ACC); let best = BASS_PALETTE[0], bd = -1;
+    for (const h of BASS_PALETTE) { const c = hexRgb(h); const d = (c[0]-a[0])**2 + (c[1]-a[1])**2 + (c[2]-a[2])**2; if (d > bd) { bd = d; best = h; } }
+    return best;
+  }
+  DH.getBassColor = bassColor;
+  const bassRgb = () => hexRgb(bassColor()).join(',');
+  const bassLight = () => hexRgb(bassColor()).map(v => Math.round(v + (255 - v) * .6)).join(',');
+  const bassVec = () => hexRgb(bassColor()).map(v => v / 255);
 
   /* ---------- matemática / geometria (do projeto 3D) ---------- */
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
@@ -36,7 +50,7 @@
   class Guitar3D {
     constructor(canvas) {
       this.c = canvas; this.x = canvas.getContext('2d');
-      this.notes = []; this.mel = []; this.type = 'nylon'; this.capo = 0; this.camMode = 'left';
+      this.notes = []; this.mel = []; this.bass = []; this.mode = 'sacordes'; this.type = 'nylon'; this.capo = 0; this.camMode = 'left';
       this.fing = [1, 2, 3, 4].map(() => ({ a: 0, on: false }));
       this.introT0 = 0; this.introTitle = ''; this.introSub = ''; this.idx = 0; this.spb = 1; this.now = 0; this.last = -1;
       this.gl3 = G.document.createElement('canvas');
@@ -52,7 +66,10 @@
       this.W = w; this.H = h;
     }
     setCamMode(m) { this.camMode = m; }
-    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0; this.reset(); }
+    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.mode = opts.mode || 'sacordes';
+      // baixo só anima no modo solo + tônica/baixo; nos acordes ao fundo segue invisível
+      this.bass = this.mode === 'simple' ? this.notes.filter(n => n.role === 'bass') : [];
+      this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0; this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
     reset() { this.idx = 0; this.camFocus = null; this.camSpan = 0; this.camVel = 0; }
@@ -137,7 +154,7 @@
 layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 u;uniform mat4 VP,SV;out vec3 P,N;out vec2 U;out vec4 S;
 void main(){P=p;N=n;U=u;S=SV*vec4(p,1);gl_Position=VP*vec4(p,1);}`;
       const FS = `#version 300 es
-precision highp float;precision highp sampler2DShadow;in vec3 P,N;in vec2 U;in vec4 S;uniform vec3 eye,col,acc,gpos;uniform int mat;uniform float glow,gamt;uniform sampler2DShadow sm;uniform sampler2D wood;out vec4 o;
+precision highp float;precision highp sampler2DShadow;in vec3 P,N;in vec2 U;in vec4 S;uniform vec3 eye,col,acc,gpos,bacc,bpos;uniform int mat;uniform float glow,glowB,gamt,bamt;uniform sampler2DShadow sm;uniform sampler2D wood;out vec4 o;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float box(vec3 r,vec3 d,float k){return pow(max(dot(r,normalize(d)),0.),k);}
@@ -166,7 +183,8 @@ void main(){vec3 n=normalize(N),v=normalize(eye-P);if(dot(n,v)<0.)n=-n;vec3 base
  c+=F*env(reflect(-v,n),rough)*(metal>0.?1.1:.5*(1.-rough))*mix(.55,1.,sh)*mix(1.,ao,.6);
  c+=coat*pow(1.-nv,3.)*env(reflect(-v,n),.05);
  vec3 tl=gpos+vec3(0,.7,0)-P;float dl=length(tl);c+=acc*gamt*(base*3.+F*.8)*max(dot(n,tl/dl),.1)/(1.+dl*dl*.9);
- c+=glow*(acc*1.7+vec3(.6));
+ vec3 tb=bpos+vec3(0,.7,0)-P;float db=length(tb);c+=bacc*bamt*(base*3.+F*.8)*max(dot(n,tb/db),.1)/(1.+db*db*.9);
+ c+=glow*(acc*1.7+vec3(.6))+glowB*(bacc*1.7+vec3(.6));
  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
  o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);}`;
       const PVS = `#version 300 es
@@ -210,7 +228,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       this.VP = mmul(persp(34 * Math.PI / 180, this.W / this.H, 1, 120), look(this.EYE, tt, up));
     }
     project(p) { const VP = this.VP, v = [0, 1, 2, 3].map(i => VP[i] * p[0] + VP[4 + i] * p[1] + VP[8 + i] * p[2] + VP[12 + i]); return [(v[0] / v[3] * .5 + .5) * this.W, (.5 - v[1] / v[3] * .5) * this.H, v[3]]; }
-    render3d(focus, glow, u, drift, gp, gamt) { const lerpC = (k, f) => 2 + (f - 1 - 2) * k;
+    render3d(focus, glow, glowB, u, drift, gp, gamt, bp, bamt) { const lerpC = (k, f) => 2 + (f - 1 - 2) * k;
       const gl = this.gl, W = this.W, H = this.H; if (!this.UC) this.UC = new Map(); const U = (p, n) => { const k = p === this.main ? 'm' + n : p === this.post ? 'p' + n : 'd' + n; if (!this.UC.has(k)) this.UC.set(k, gl.getUniformLocation(p, n)); return this.UC.get(k); };
       this.camera(focus, u, drift); const c = lerpC(u, focus);
       const SV = mmul(ortho(15, 1, 60), look(add([c, 0, 0], mul(nrm([-.35, .85, -.4]), 30)), [c, 0, 0], [1, 0, 0]));
@@ -220,8 +238,8 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         gl.uniformMatrix4fv(U(p, 'VP'), false, p === this.depth ? SV : this.VP); gl.uniformMatrix4fv(U(p, 'SV'), false, SV);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p === this.main ? this.tex : null);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p === this.main ? this.woodTex : null);
-        if (p === this.main) { gl.uniform1i(U(p, 'sm'), 0); gl.uniform1i(U(p, 'wood'), 1); gl.uniform3fv(U(p, 'eye'), this.EYE); gl.uniform3fv(U(p, 'acc'), ACCV); gl.uniform3fv(U(p, 'gpos'), gp); gl.uniform1f(U(p, 'gamt'), gamt); }
-        for (const m of this.meshes) { if (m.capo && m.capo !== this.capo) continue; if (p === this.main) { gl.uniform3fv(U(p, 'col'), m.col); gl.uniform1i(U(p, 'mat'), m.mat); gl.uniform1f(U(p, 'glow'), m.str === undefined ? 0 : glow[m.str]); } gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
+        if (p === this.main) { gl.uniform1i(U(p, 'sm'), 0); gl.uniform1i(U(p, 'wood'), 1); gl.uniform3fv(U(p, 'eye'), this.EYE); gl.uniform3fv(U(p, 'acc'), ACCV); gl.uniform3fv(U(p, 'gpos'), gp); gl.uniform1f(U(p, 'gamt'), gamt); gl.uniform3fv(U(p, 'bacc'), bassVec()); gl.uniform3fv(U(p, 'bpos'), bp || [0,0,0]); gl.uniform1f(U(p, 'bamt'), bamt || 0); }
+        for (const m of this.meshes) { if (m.capo && m.capo !== this.capo) continue; if (p === this.main) { gl.uniform3fv(U(p, 'col'), m.col); gl.uniform1i(U(p, 'mat'), m.mat); gl.uniform1f(U(p, 'glow'), m.str === undefined ? 0 : glow[m.str]); gl.uniform1f(U(p, 'glowB'), m.str === undefined ? 0 : (glowB[m.str] || 0)); } gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
       }
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msF); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.rsF); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.useProgram(this.post); gl.bindVertexArray(null);
@@ -235,6 +253,9 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue;
         const f = this.absFret(n), k = Math.exp(-Math.pow((d - .35) / 1.15, 2)) + 1.2 * Math.exp(-Math.pow((d - .7) / .85, 2)); // peso contínuo, sem degrau
         s += k * fx(f); w += k; if (d >= -1.2 && d < 2.2) { lo = Math.min(lo, f); hi = Math.max(hi, f); } }
+      for (const n of this.bass) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue; // baixo entra no enquadramento (peso menor)
+        const f = this.absFret(n), k = .45 * Math.exp(-Math.pow((d - .35) / 1.15, 2));
+        s += k * fx(f); w += k; if (d >= -1.2 && d < 2.2) { lo = Math.min(lo, f); hi = Math.max(hi, f); } }
       let focus = w > 1e-4 ? s / w : fx(3), span = 0;
       if (hi > 0) { focus = focus * .35 + fx((lo + 2 * hi) / 3) * .65; span = hi - lo; } // enquadra ida e volta, peso na casa alta
       this.spanTarget = span;
@@ -247,11 +268,17 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       const m = clamp((intro - 2.5) / 1.9, 0, 1), u = m < .5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2;
       const drift = Math.min(intro, 2.5) / 2.5;
       this.panelK = clamp((intro - 3.7) / .7, 0, 1); this.coverA = clamp((3.2 - intro) / .7, 0, 1); this.introT = intro;
-      // nota atual / próxima: SÓ solo anima (acordes = segundo violão invisível)
+      // nota atual / próxima do solo (acordes = segundo violão invisível)
       let i = -1; while (i + 1 < this.mel.length && this.mel[i + 1].t <= now + 1e-6) i++;
       const n = this.mel[i], nx = this.mel[i + 1];
       const glow = [0, 0, 0, 0, 0, 0]; let en = 0, age = 0;
       if (n) { age = (now - n.t) * this.spb; en = age < Math.max(n.hold, .3) * this.spb + .25 ? Math.exp(-age * .9) : 0; glow[n.s] = .75 * en; }
+      // baixo: só existe animado no modo solo + tônica/baixo (this.bass vazio nos demais)
+      let bi = -1; while (bi + 1 < this.bass.length && this.bass[bi + 1].t <= now + 1e-6) bi++;
+      const bn = this.bass[bi], bnx = this.bass[bi + 1];
+      const glowB = [0, 0, 0, 0, 0, 0]; let ben = 0, bage = 0;
+      if (bn) { bage = (now - bn.t) * this.spb; ben = bage < Math.max(bn.hold, .3) * this.spb + .25 ? Math.exp(-bage * .9) : 0; glowB[bn.s] = .75 * ben; }
+      const BC = bassColor(), BRGB = bassRgb(), BLIGHT = bassLight();
       const fT = this.focusAt(now), dtc = clamp(dt || .016, .001, .05);
       if (this.camFocus == null || u < .98) { this.camFocus = fT; this.camVel = 0; this.camSpan = this.spanTarget || 0; }
       else { const om = 3.2, e = Math.exp(-om * dtc); // mola criticamente amortecida: zoom natural, contínuo, sem tranco
@@ -259,7 +286,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         this.camFocus = fT + (d0 + tmp) * e; this.camVel = (this.camVel - om * tmp) * e;
         this.camSpan += ((this.spanTarget || 0) - this.camSpan) * (1 - Math.exp(-dtc / .45)); }
       this.focusSpan = this.camSpan;
-      this.render3d(this.camFocus, glow, u, drift, n ? this.notePos(n) : [0, 0, 0], n ? en * u : 0);
+      this.render3d(this.camFocus, glow, glowB, u, drift, n ? this.notePos(n) : [0, 0, 0], n ? en * u : 0, bn ? this.notePos(bn) : [0, 0, 0], bn ? ben * u : 0);
       // fundo do modelo + violão 3D composto no canvas visível (gravação captura daqui)
       if (!this.bgLayer || this.bgAcc !== ACC) { // fundo estático em cache (antes: gradientes+bokeh a cada quadro)
         this.bgAcc = ACC; const bc = this.bgLayer = G.document.createElement('canvas'); bc.width = W; bc.height = H; const b = bc.getContext('2d');
@@ -289,22 +316,37 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       const S = W / 720;
       const txt = (s, px, py, size, color, weight = 600, align = 'center') => { x2.font = `${weight} ${size * S}px "DM Sans",system-ui,sans-serif`; x2.fillStyle = color; x2.textAlign = align; x2.textBaseline = 'middle'; x2.fillText(s, px, py); };
       x2.save(); x2.globalCompositeOperation = 'lighter';
-      if (en > .02 && u > .98 && n) {
-        x2.shadowColor = ACC; x2.shadowBlur = 22 * S; x2.strokeStyle = `rgba(${RGB},${.55 * en})`; x2.lineWidth = 5 * S; x2.beginPath();
-        const x0 = Math.max(0, this.notePos(n)[0]);
-        for (let k = 0; k <= 12; k++) { const xx = x0 + (XEND - x0) * k / 12, p = this.project([xx, .3, strZ(n.s, xx)]); k ? x2.lineTo(p[0], p[1]) : x2.moveTo(p[0], p[1]); } x2.stroke();
-        const p = this.project(this.notePos(n)), g = x2.createRadialGradient(p[0], p[1], 4, p[0], p[1], 85 * S);
-        g.addColorStop(0, `rgba(${RGB},${.6 * en})`); g.addColorStop(1, `rgba(${RGB},0)`); x2.fillStyle = g; x2.fillRect(p[0] - 90 * S, p[1] - 90 * S, 180 * S, 180 * S);
-        const rp = (age * 1.6) % 1; if (age < .62) { x2.strokeStyle = `rgba(${LIGHT},${1 - age / .62})`; x2.lineWidth = 3 * S; x2.beginPath(); x2.ellipse(p[0], p[1], (24 + rp * 42) * S, (24 + rp * 42) * .7 * S, -.15, 0, 7); x2.stroke(); }
-      }
+      const stringGlow = (note, e, a, col, rgb, light) => {
+        if (!(e > .02 && u > .98 && note)) return;
+        x2.shadowColor = col; x2.shadowBlur = 22 * S; x2.strokeStyle = `rgba(${rgb},${.55 * e})`; x2.lineWidth = 5 * S; x2.beginPath();
+        const x0 = Math.max(0, this.notePos(note)[0]);
+        for (let k = 0; k <= 12; k++) { const xx = x0 + (XEND - x0) * k / 12, p = this.project([xx, .3, strZ(note.s, xx)]); k ? x2.lineTo(p[0], p[1]) : x2.moveTo(p[0], p[1]); } x2.stroke();
+        const p = this.project(this.notePos(note)), g = x2.createRadialGradient(p[0], p[1], 4, p[0], p[1], 85 * S);
+        g.addColorStop(0, `rgba(${rgb},${.6 * e})`); g.addColorStop(1, `rgba(${rgb},0)`); x2.fillStyle = g; x2.fillRect(p[0] - 90 * S, p[1] - 90 * S, 180 * S, 180 * S);
+        const rp = (a * 1.6) % 1; if (a < .62) { x2.strokeStyle = `rgba(${light},${1 - a / .62})`; x2.lineWidth = 3 * S; x2.beginPath(); x2.ellipse(p[0], p[1], (24 + rp * 42) * S, (24 + rp * 42) * .7 * S, -.15, 0, 7); x2.stroke(); }
+      };
+      stringGlow(bn, ben, bage, BC, BRGB, BLIGHT); // corda do baixo, na cor dele
+      stringGlow(n, en, age, ACC, RGB, LIGHT);
       x2.restore();
       // números das casas
       x2.save(); x2.globalAlpha = clamp((u - .8) * 5, 0, 1);
-      for (let k = 1; k <= 14; k++) { const xx = (fx(k - 1) + fx(k)) / 2, p = this.project([xx, 0, -neckHW(xx) - .85]); const on = n && this.absFret(n) === k && en > .1; const isCapo = k === this.capo;
+      for (let k = 1; k <= 14; k++) { const xx = (fx(k - 1) + fx(k)) / 2, p = this.project([xx, 0, -neckHW(xx) - .85]); const on = n && this.absFret(n) === k && en > .1; const onB = bn && this.absFret(bn) === k && ben > .1; const isCapo = k === this.capo;
         if (isCapo) { x2.save(); x2.strokeStyle = ACC; x2.lineWidth = 3 * S; x2.beginPath(); x2.arc(p[0], p[1], 26 * S, 0, 7); x2.stroke(); x2.restore(); }
-        txt(k, p[0], p[1], on || isCapo ? 40 : 31, on || isCapo ? ACC : (this.capo && k < this.capo ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.55)'), 700); }
+        txt(k, p[0], p[1], on || onB || isCapo ? 40 : 31, on || isCapo ? ACC : onB ? BC : (this.capo && k < this.capo ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.55)'), 700); }
       x2.restore();
-      // digitações: atual destacada + próximas
+      // digitações do BAIXO (só no modo solo + tônica): atual na cor dele, próximas com borda dele
+      if (this.bass.length) {
+        const bseen = new Set(), blist = [];
+        if (bn && ben > .05) { blist.push([bn, true]); bseen.add(bn.s + '_' + bn.f); }
+        for (let k = bi + 1; k < this.bass.length && (this.bass[k].t - now) * this.spb < 4.5; k++) { const mm = this.bass[k], key = mm.s + '_' + mm.f; if (!bseen.has(key)) { bseen.add(key); blist.push([mm, false, (mm.t - now) * this.spb]); } }
+        for (const [mm, on, d] of blist.reverse()) {
+          const p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
+          x2.globalAlpha = (on ? 1 : clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1);
+          x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7); x2.fillStyle = on ? BC : '#10131a'; x2.fill(); x2.lineWidth = 3 * S; x2.strokeStyle = on ? '#fff' : BC; x2.stroke();
+          x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0); txt(mm.f, 0, 0, 22 * s / S, on ? '#10131a' : BC, 800); x2.restore(); x2.globalAlpha = 1;
+        }
+      }
+      // digitações do solo: atual destacada + próximas
       const seen = new Set(), list = [];
       if (n && en > .05) { list.push([n, true]); seen.add(n.s + '_' + n.f); }
       for (let k = i + 1; k < this.mel.length && (this.mel[k].t - now) * this.spb < 4.5; k++) { const mm = this.mel[k], key = mm.s + '_' + mm.f; if (!seen.has(key)) { seen.add(key); list.push([mm, false, (mm.t - now) * this.spb]); } }
@@ -314,19 +356,23 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7); x2.fillStyle = on ? ACC : '#10131a'; x2.fill(); x2.lineWidth = 2.5 * S; x2.strokeStyle = '#fff'; x2.stroke();
         x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0); txt(mm.f, 0, 0, 22 * s / S, on ? '#0c1402' : '#fff', 800); x2.restore(); x2.globalAlpha = 1;
       }
-      // bolinha de pingue-pongue: salta da nota anterior e pousa quando o som toca
-      if (nx && u > .98) {
-        const a = n || nx, durB = clamp((nx.t - (n ? n.t : nx.t - .5 / this.spb)) * this.spb, .2, .55);
-        const uu = clamp(((now - nx.t) * this.spb + durB) / durB, 0, 1);
-        if (uu > 0 && uu < 1) {
-          const A = this.notePos(a), Bp = this.notePos(nx);
-          const pt = v => { const e = ease(v); const p = add(mul(A, 1 - e), mul(Bp, e)); p[1] += Math.sin(Math.PI * v) * (1.6 + Math.hypot(...sub(Bp, A)) * .18); return this.project(p); };
-          const tail = Math.max(0, uu - .4);
-          x2.save(); x2.shadowColor = `rgb(${LIGHT})`; x2.shadowBlur = 12 * S; x2.lineCap = 'round';
-          for (let k = 0; k < 24; k++) { const p = pt(tail + (uu - tail) * k / 24), qq = pt(tail + (uu - tail) * (k + 1) / 24); x2.strokeStyle = '#fff'; x2.lineWidth = (1.5 + 10 * k / 24) * S; x2.beginPath(); x2.moveTo(p[0], p[1]); x2.lineTo(qq[0], qq[1]); x2.stroke(); }
-          const hp = pt(uu); x2.fillStyle = '#fff'; x2.beginPath(); x2.arc(hp[0], hp[1], 9 * S, 0, 7); x2.fill(); x2.restore();
-        }
-      }
+      // bolinhas de pingue-pongue: saltam da nota anterior e pousam quando o som toca
+      const ball = (cur, next, trailCol, shadowLight, fillCol, coreCol, durMax) => {
+        if (!next || u <= .98) return;
+        const a = cur || next, durB = clamp((next.t - (cur ? cur.t : next.t - .5 / this.spb)) * this.spb, .2, durMax);
+        const uu = clamp(((now - next.t) * this.spb + durB) / durB, 0, 1);
+        if (!(uu > 0 && uu < 1)) return;
+        const A = this.notePos(a), Bp = this.notePos(next);
+        const pt = v => { const e = ease(v); const p = add(mul(A, 1 - e), mul(Bp, e)); p[1] += Math.sin(Math.PI * v) * (1.6 + Math.hypot(...sub(Bp, A)) * .18); return this.project(p); };
+        const tail = Math.max(0, uu - .4);
+        x2.save(); x2.shadowColor = `rgb(${shadowLight})`; x2.shadowBlur = 12 * S; x2.lineCap = 'round';
+        for (let k = 0; k < 24; k++) { const p = pt(tail + (uu - tail) * k / 24), qq = pt(tail + (uu - tail) * (k + 1) / 24); x2.strokeStyle = trailCol; x2.lineWidth = (1.5 + 10 * k / 24) * S; x2.beginPath(); x2.moveTo(p[0], p[1]); x2.lineTo(qq[0], qq[1]); x2.stroke(); }
+        const hp = pt(uu); x2.fillStyle = fillCol; x2.beginPath(); x2.arc(hp[0], hp[1], 9 * S, 0, 7); x2.fill();
+        if (coreCol) { x2.fillStyle = coreCol; x2.beginPath(); x2.arc(hp[0] - 2.5 * S, hp[1] - 2.5 * S, 3.5 * S, 0, 7); x2.fill(); }
+        x2.restore();
+      };
+      ball(bn, bnx, BC, BLIGHT, BC, '#fff', .8); // bolinha do baixo, na cor dele
+      ball(n, nx, '#fff', LIGHT, '#fff', null, .55); // bolinha do solo, branca como sempre
       x2.fillStyle = this.vig; x2.fillRect(0, 0, W, H);
     }
     overlay() {

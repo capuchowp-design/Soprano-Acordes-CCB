@@ -73,7 +73,7 @@
       const o = currentOpts(); status('Calculando digitação…'); await new Promise(r => setTimeout(r, 10));
       const arr = DH.arrange.build(st.sc, st.lines, st.har, o); st.arr = arr; st.opts = o;
       const single = ['S', 'A', 'T', 'B'].includes(o.mode); if (single) { arr.chords = []; arr.shapes = []; }
-      updateBadges(arr, o); drawScoreAndChords(); fb.setNotes(arr.notes, { type: $('#guitar').value, capo: arr.capo });
+      updateBadges(arr, o); drawScoreAndChords(); fb.setNotes(arr.notes, { type: $('#guitar').value, capo: arr.capo, mode: o.mode });
       player.setType($('#guitar').value); player.build(st.sc, arr.notes, st.order, st.sc.tempo, Number($('#speed').value) / 100);
       fb.resize(); frame(true); // tela do vídeo aparece já, enquanto o som prepara
       status('Preparando o som do violão…'); await player.prepare(arr.notes, p => status('Preparando o som do violão… ' + Math.round(p * 100) + '%')); status(info(arr, o));
@@ -212,7 +212,8 @@
     g.strokeStyle = ACC + '88'; g.lineWidth = 1.5 * S; g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.stroke();
     g.beginPath(); g.moveTo(X, Y + 52 * S); g.lineTo(X + w, Y + 52 * S); g.stroke();
     try { g.letterSpacing = (4 * S) + 'px'; } catch (e) { }
-    txt('SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt('ACORDES', X + w - 20 * S, Y + 27 * S, 15, ACC, 700, 'right');
+    const bassMode = st.opts && st.opts.mode === 'simple'; const BC = DH.getBassColor ? DH.getBassColor() : '#ff4d7a';
+    txt('SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt(bassMode ? 'BAIXO' : 'ACORDES', X + w - 20 * S, Y + 27 * S, 15, bassMode ? BC : ACC, 700, 'right');
     try { g.letterSpacing = '0px'; } catch (e) { }
     const capoNow = st.arr ? st.arr.capo : 0;
     txt(capoNow ? 'CAPOTRASTE · casa ' + capoNow : '@digitahinos', X + w / 2, Y + 27 * S, capoNow ? 16 : 17, capoNow ? ACC : '#c9ced8', capoNow ? 800 : 400);
@@ -224,23 +225,25 @@
     if (capoNow) txt('tablatura a partir do capo', X + 22 * S, Y + 122 * S, 12, 'rgba(255,255,255,.5)', 600, 'left');
     const beat = player.beat, spb = player.spb || 1;
     const sy = i => Y + (150 + i * 25) * S, PH = X + 170 * S, SPS = 92 * S, tx = tl => PH + (tl - beat) * spb * SPS;
-    let curEv = null;
+    let curEv = null, curBassEv = null;
     if (st.arr) for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue; if (ev.tl <= beat + 1e-6) curEv = ev; else break; }
+    if (st.arr && bassMode) for (const ev of player.events) { if (ev.n.role !== 'bass') continue; if (ev.tl <= beat + 1e-6) curBassEv = ev; else break; }
     g.save(); g.beginPath(); g.rect(X + 8 * S, Y + 110 * S, w - 16 * S, h - 116 * S); g.clip();
     g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 1.2 * S;
     for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(X + 14 * S, sy(i)); g.lineTo(X + w - 14 * S, sy(i)); g.stroke(); }
     g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = S;
     for (const e of player.entries) { const bx = tx(e.tl0) - 24 * S; g.beginPath(); g.moveTo(bx, sy(0)); g.lineTo(bx, sy(5)); g.stroke(); }
     const lyrOn = $('#lyrics').value === 'on'; let lastLyX = -999; const seen = new Set();
-    if (st.arr) for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue;
+    if (st.arr) for (const ev of player.events) { const isBass = bassMode && ev.n.role === 'bass';
+      if (!isBass && ev.n.role !== 'melody' && ev.n.role !== 'solo') continue;
       const px = tx(ev.tl), py = sy(ev.n.s); if (px < X - 30 * S || px > X + w + 30 * S) continue;
-      const key = ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
-      const cur = ev === curEv, past = ev.tl < beat - 1e-6;
+      const key = ev.n.role + ':' + ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
+      const cur = isBass ? ev === curBassEv : ev === curEv, past = ev.tl < beat - 1e-6;
       g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1);
-      if (cur) { g.strokeStyle = ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
+      if (cur) { g.strokeStyle = isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
-      txt(String(ev.n.f), px, py + S, 25, cur ? ACC : '#fff', 700);
-      if (ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
+      txt(String(ev.n.f), px, py + S, 25, isBass ? BC : cur ? ACC : '#fff', 700);
+      if (!isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
       const ly = ev.n.lyr || (ev.n.lyrs && ev.n.lyrs['1']);
       if (lyrOn && ly && ly.text && px - lastLyX > 54 * S) { lastLyX = px; txt(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), px, Y + 302 * S, 21, cur ? '#fff' : 'rgba(255,255,255,.85)', 600); }
     }

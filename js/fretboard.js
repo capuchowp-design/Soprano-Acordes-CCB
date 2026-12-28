@@ -7,7 +7,8 @@
   const DH = (G.DH = G.DH || {});
   const NAMES = ['Dó', 'Dó♯', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Lá♭', 'Lá', 'Si♭', 'Si'];
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  // Acordes/baixo ao fundo são um SEGUNDO violão invisível: só o solo anima cordas, dedos e brilho.
+  // Acordes ao fundo são um SEGUNDO violão invisível: só o solo anima.
+  // No modo solo + tônica/baixo, o baixo também anima (outra cor/bolinha).
   const isSolo = n => n.role === 'melody' || n.role === 'solo';
   const now_s = () => (G.performance ? G.performance.now() : Date.now()) / 1000;
 
@@ -39,7 +40,7 @@
       this.str = [0, 0, 0, 0, 0, 0].map(() => ({ amp: 0, rt0: 0, freq: 9 }));
       this.ob = [0, 1, 2, 3, 4, 5].map(() => ({ a: 0, on: false })); this.rhN = [[], [], [], []];
       this.rh = RH_NAME.map((n, k) => ({ s: RH_REST[k], y: null, rt0: -9, pulse: 0 }));
-      this.mel = []; this.introT0 = 0; this.introTitle = ''; this.introSub = ''; this.jump = null; this.lastMel = -1; this.last = -1; this.spb = 1; this.now = 0; this.idx = 0; this.cams = null; this.views = null; this.reg = null;
+      this.mel = []; this.bass = []; this.mode = 'sacordes'; this.introT0 = 0; this.introTitle = ''; this.introSub = ''; this.jump = null; this.lastMel = -1; this.last = -1; this.spb = 1; this.now = 0; this.idx = 0; this.cams = null; this.views = null; this.reg = null;
       this.resize();
     }
     resize() {
@@ -49,11 +50,11 @@
     }
     /** modos: full (inteiro), right (mão direita), left (mão esquerda), both (as duas mãos, tela dividida) */
     setCamMode(m) { m = m === 'follow' ? 'left' : m; this.camMode = ['full', 'right', 'left', 'both'].includes(m) ? m : 'full'; this.cams = null; }
-    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
+    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.mode = opts.mode || 'sacordes'; this.bass = this.mode === 'simple' ? this.notes.filter(n => n.role === 'bass') : []; this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
       this.rhN = [[], [], [], []]; this.mel.forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; this.cams = null; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
-    reset() { this.jump = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
+    reset() { this.jump = null; this.bidx = 0; this.ballB = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
     pluck(s, t, vel) {
       const st = this.str[s]; st.amp = Math.min(1, .55 + vel * .7); st.rt0 = now_s(); st.freq = 8 + (5 - s) * .5;
       const k = s >= 3 ? 0 : s === 2 ? 1 : s === 1 ? 2 : 3; this.rh[k].rt0 = now_s();
@@ -78,8 +79,10 @@
       return { cx: -(dLo + dHi) / 2 + 30, cy: -3, s: sc, a: -2.32 };
     }
     update(now, dt, spb) {
-      this.spb = spb || 1; const N = this.mel; // visual: acompanhamento nunca entra na animação
+      this.spb = spb || 1; const N = this.mel; // visual: acordes nunca entram; baixo só no modo solo + tônica
       while (this.idx < N.length && N[this.idx].t <= now + 1e-6) { const n = N[this.idx++]; if (now - n.t < 0.6) this.pluck(n.s, now, .9); }
+      if (this.bass.length) { if (this.bidx === undefined || this.bidx > this.bass.length) this.bidx = 0;
+        while (this.bidx < this.bass.length && this.bass[this.bidx].t <= now + 1e-6) { const n = this.bass[this.bidx++]; if (now - n.t < 0.6) this.pluck(n.s, now, .8); } }
       const act = []; const lead = 0.14 / Math.max(.2, this.spb);
       for (const n of N) { if (n.t > now + 0.6) break; if (n.f > 0 && now >= n.t - lead && now < n.t + Math.max(n.hold, .3)) act.push(n); }
       const used = new Set();
@@ -132,6 +135,20 @@
           if (age < 0.5) this.ball = { from: pos(cur), to: pos(cur), u: 1, landed: true, age };
         }
         this.lastMel = ci;
+        // bolinha do baixo (só modo solo + tônica), pousando no som dele
+        this.ballB = null;
+        if (this.bass.length) {
+          let bj = -1; for (let i = 0; i < this.bass.length; i++) { if (this.bass[i].t <= now + 1e-6) bj = i; else break; }
+          if (bj >= 0 && bj + 1 < this.bass.length) {
+            const prev = this.bass[bj], next = this.bass[bj + 1];
+            const flight = Math.min(next.t - prev.t, 0.7 / spb), startT = next.t - flight;
+            if (flight > 0.02 && now >= startT && now < next.t)
+              this.ballB = { from: pos(prev), to: pos(next), u: (now - startT) / flight, landed: false };
+          }
+          if (!this.ballB && bj >= 0) { const cur = this.bass[bj], age = (now - cur.t) * spb;
+            if (age < 0.5) this.ballB = { from: pos(cur), to: pos(cur), u: 1, landed: true, age }; }
+          this.curBass = bj >= 0 ? this.bass[bj] : null;
+        }
       }
       const top = act[0] || null;
       const last = [...N].reverse().find(n => n.t <= now + 1e-6);
@@ -406,7 +423,44 @@
       }
       // mão esquerda (1 2 3 4)
       this.fing.forEach((f, k) => { if (v.k === 'left') return; if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
-      // Sem marcadores do acompanhamento: ele soa num segundo violão que não aparece.
+      // Marcadores do baixo só no modo solo + tônica (rosa); acordes seguem invisíveis.
+      if (this.bass.length && v.k !== 'right' && !introWide) {
+        const posOfB = n => { const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) - 14); return { x: -dp, y: SY(n.s, Math.max(0, dp)) }; };
+        let bj = -1; for (let i = 0; i < this.bass.length; i++) { if (this.bass[i].t <= now + 1e-6) bj = i; else break; }
+        const curB = bj >= 0 ? this.bass[bj] : null, curBOn = curB && now - curB.t < Math.max(curB.hold || curB.d, .45);
+        if (curBOn) { const cp = posOfB(curB); x.save(); x.strokeStyle = 'rgba(255,77,122,.95)'; x.lineWidth = Math.max(1.6, 3.4 / s);
+          x.shadowColor = 'rgba(255,77,122,.55)'; x.shadowBlur = 7 / s; x.lineCap = 'round';
+          x.beginPath(); x.moveTo(cp.x, cp.y); x.lineTo(-BRIDGE_D, SY(curB.s, BRIDGE_D)); x.stroke(); x.restore(); }
+        const seenB = new Set();
+        for (let i = Math.max(0, bj); i < this.bass.length && i <= bj + 4; i++) {
+          const n = this.bass[i]; if (n.t > now + 3.2 / Math.max(.4, this.spb)) break;
+          const key = n.s + ':' + n.f; if (i !== bj && seenB.has(key)) continue; seenB.add(key);
+          const pp = posOfB(n), r = clamp(14 / s, 4.6, 7.2), isCur = i === bj && curBOn;
+          x.save(); if (isCur) { x.shadowColor = 'rgba(255,77,122,.65)'; x.shadowBlur = 13 / s; }
+          x.beginPath(); x.arc(pp.x, pp.y, r, 0, 7); x.fillStyle = isCur ? '#ff4d7a' : 'rgba(8,7,6,.92)'; x.fill();
+          x.lineWidth = Math.max(1.4, 2.6 / s); x.strokeStyle = isCur ? '#fff' : '#ff4d7a'; x.stroke(); x.shadowBlur = 0;
+          x.fillStyle = isCur ? '#1a1206' : '#ff4d7a'; x.font = `800 ${(r * 1.05).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+          x.save(); x.translate(pp.x, pp.y); x.rotate(-cam.a); x.fillText(String(n.f), 0, r * .05); x.restore(); x.textBaseline = 'alphabetic'; x.restore();
+        }
+        if (this.ballB && this.introElapsed() >= 1.3) {
+          const b = this.ballB, lift = 12 / Math.max(1, s * .5);
+          const arcPt = u => { const h = Math.sin(Math.PI * u) * lift; return { x: b.from.x + (b.to.x - b.from.x) * u + h * .82, y: b.from.y + (b.to.y - b.from.y) * u + h * .57 }; };
+          x.save(); x.lineCap = 'round';
+          if (!b.landed && b.u > 0.02) { const SEG = 26;
+            for (let i = 1; i <= SEG; i++) { const p0 = arcPt(b.u * (i - 1) / SEG), p1 = arcPt(b.u * i / SEG);
+              x.strokeStyle = `rgba(255,77,122,${(0.08 + 0.85 * Math.pow(i / SEG, 1.6)).toFixed(2)})`;
+              x.lineWidth = Math.max(1.2, (2 + 5.5 * (i / SEG)) / s);
+              x.beginPath(); x.moveTo(p0.x, p0.y); x.lineTo(p1.x, p1.y); x.stroke(); } }
+          const bp = b.landed ? b.to : arcPt(b.u), br = clamp(9 / s, 3.1, 4.8);
+          if (b.landed && b.age < 0.45) { const pu = b.age / 0.45;
+            x.beginPath(); x.arc(b.to.x, b.to.y, clamp(14 / s, 4.6, 7.2) * (1 + pu * 1.6), 0, 7);
+            x.lineWidth = Math.max(1.2, 3.2 / s); x.strokeStyle = `rgba(255,77,122,${(.85 * (1 - pu)).toFixed(2)})`; x.stroke(); }
+          x.shadowColor = 'rgba(255,77,122,.9)'; x.shadowBlur = 14 / s;
+          x.beginPath(); x.arc(bp.x, bp.y, br, 0, 7); x.fillStyle = '#ff4d7a'; x.fill();
+          x.shadowBlur = 0; x.beginPath(); x.arc(bp.x - br * .3, bp.y - br * .35, br * .35, 0, 7); x.fillStyle = '#fff'; x.fill();
+          x.restore();
+        }
+      }
       // digitações do soprano como nos prints: próximas em círculos pretos de borda branca,
       // a atual laranja brilhando com o número da casa grande laranja ao lado e a corda dourada
       if (v.k !== 'right' && !introWide) {

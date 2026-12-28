@@ -1,4 +1,4 @@
-const CACHE_NAME = 'digitahinos-soprano-acordes-v1.2';
+const CACHE_NAME = 'digitahinos-soprano-acordes-v1.3';
 const CORE = ['./', './index.html', './style.css', './manifest.json', './hinos/index.json',
   './js/xml.js', './js/mxl.js', './js/harmony.js', './js/guitar.js', './js/fingering.js', './js/arrange.js', './js/synth.js', './js/render.js', './js/fretboard.js', './js/player.js', './js/app.js'];
 // amostras reais de violão (nylon e aço): notas MIDI 38–79

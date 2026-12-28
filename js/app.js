@@ -151,53 +151,40 @@
     return cur ? (cur.sound || cur.name) : '';
   }
   function drawStrip(g, x0, y0, W, H) {
+    // Tablatura simples e legível: fundo liso, linhas e números brancos,
+    // sem brilho/sombra. Só a nota atual e a linha do "agora" em laranja fino.
     g.save(); g.beginPath(); g.rect(x0, y0, W, H); g.clip();
-    const beat = player.beat, pxB = Math.max(64, W / 5.6); // pixels por tempo
-    const headX = x0 + W * 0.30;                          // linha do "agora"
+    g.fillStyle = '#171410'; g.fillRect(x0, y0, W, H);
+    const beat = player.beat, pxB = Math.max(64, W / 5.6);
+    const headX = x0 + W * 0.30;
     const X = tl => headX + (tl - beat) * pxB;
-    const tabTop = y0 + H * 0.24, gap = H * 0.098, tabBot = tabTop + gap * 5;
-    // nota atual do soprano (para corda ativa laranja)
+    const tabTop = y0 + H * 0.26, gap = H * 0.095, tabBot = tabTop + gap * 5;
     let curEv = null;
     if (st.arr) for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue; if (ev.tl <= beat + 1e-6) curEv = ev; else break; }
-    // 6 linhas finas da tablatura
-    g.lineWidth = Math.max(1, H * .006);
-    for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(255,255,255,.34)'; g.beginPath(); g.moveTo(x0, tabTop + i * gap); g.lineTo(x0 + W, tabTop + i * gap); g.stroke(); }
-    // corda ativa: linha laranja horizontal (do início até passar da nota atual)
-    if (curEv && beat - curEv.tl < Math.max(curEv.n.d, .5)) {
-      const y = tabTop + curEv.n.s * gap;
-      g.strokeStyle = '#ff8c1a'; g.lineWidth = Math.max(2, H * .014); g.shadowColor = '#ff8c1a'; g.shadowBlur = 8;
-      g.beginPath(); g.moveTo(x0, y); g.lineTo(Math.min(x0 + W, headX + pxB * .55), y); g.stroke(); g.shadowBlur = 0;
-    }
+    g.shadowBlur = 0; g.lineWidth = 1;
+    for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(255,255,255,.38)'; g.beginPath(); g.moveTo(x0, tabTop + i * gap); g.lineTo(x0 + W, tabTop + i * gap); g.stroke(); }
     g.textBaseline = 'middle';
     if (st.arr) {
-      const fs = Math.max(16, Math.round(H * .155)); let lastLyX = -999;
-      for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue; // só o soprano; acorde atual vai grande no cartão
+      const fs = Math.max(15, Math.round(H * .14)); let lastLyX = -999; const seen = new Set();
+      for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue;
         const x = X(ev.tl); if (x < x0 - 40 || x > x0 + W + 40) continue;
+        const key = ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
         const n = ev.n, y = tabTop + n.s * gap, now = ev === curEv && beat - ev.tl < Math.max(n.d, .5);
         const past = ev.tl < beat - 1e-6;
-        // dedinho laranja pequeno acima do número da casa
-        if (n.fin) { g.fillStyle = now ? '#ff8c1a' : 'rgba(255,140,26,.75)'; g.font = '700 ' + Math.round(fs * .52) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(String(n.fin), x, y - gap * .78); }
-        const tw = String(n.f).length > 1 ? fs * 1.15 : fs * .8;
-        g.fillStyle = 'rgba(22,19,16,.92)'; g.fillRect(x - tw / 2, y - gap * .5, tw, gap);
-        if (now) { g.shadowColor = '#ff8c1a'; g.shadowBlur = 14; }
-        g.fillStyle = now ? '#ff8c1a' : (past ? 'rgba(255,255,255,.45)' : '#fff');
-        g.font = (now ? '900 ' : '700 ') + fs + 'px system-ui,sans-serif'; g.textAlign = 'center';
-        g.fillText(String(n.f), x, y + 1); g.shadowBlur = 0;
+        if (n.fin) { g.fillStyle = now ? '#ff9a2e' : 'rgba(255,170,90,.8)'; g.font = '600 ' + Math.round(fs * .48) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(String(n.fin), x, y - gap * .72); }
+        const tw = String(n.f).length > 1 ? fs * 1.12 : fs * .78;
+        g.fillStyle = '#171410'; g.fillRect(x - tw / 2, y - gap * .48, tw, gap * .96);
+        g.fillStyle = now ? '#ff9a2e' : (past ? 'rgba(255,255,255,.42)' : '#ffffff');
+        g.font = (now ? '800 ' : '650 ') + fs + 'px system-ui,sans-serif'; g.textAlign = 'center';
+        g.fillText(String(n.f), x, y + 1);
         const ly = n.lyr || (n.lyrs && n.lyrs['1']);
-        if (ly && ly.text && x - lastLyX > H * .34) { lastLyX = x; g.fillStyle = now ? '#ffe9b0' : 'rgba(255,255,255,.85)'; g.font = '600 ' + Math.round(H * .10) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, Math.min(y0 + H * .93, tabBot + H * .15)); }
+        if (ly && ly.text && x - lastLyX > Math.max(54, H * .42)) { lastLyX = x; g.fillStyle = now ? '#ffd9a8' : 'rgba(255,255,255,.82)'; g.font = '600 ' + Math.round(H * .095) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, Math.min(y0 + H * .94, tabBot + H * .16)); }
       }
-      // barras de compasso finas
-      g.strokeStyle = 'rgba(255,255,255,.30)'; g.lineWidth = 1;
+      g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1;
       for (const e of player.entries) { const x = X(e.tl0); if (x > x0 && x < x0 + W) { g.beginPath(); g.moveTo(x, tabTop); g.lineTo(x, tabBot); g.stroke(); } }
     }
-    // playhead vertical laranja
-    g.strokeStyle = '#ff8c1a'; g.lineWidth = Math.max(2.4, H * .016); g.shadowColor = '#ff8c1a'; g.shadowBlur = 7;
-    g.beginPath(); g.moveTo(headX, y0 + H * .06); g.lineTo(headX, y0 + H * .96); g.stroke(); g.shadowBlur = 0;
-    // esmaecer bordas (some à esquerda, chega da direita)
-    const fadeL = g.createLinearGradient(x0, 0, x0 + W * .13, 0); fadeL.addColorStop(0, 'rgba(18,15,12,1)'); fadeL.addColorStop(1, 'rgba(18,15,12,0)');
-    g.fillStyle = fadeL; g.fillRect(x0, y0, W * .13, H);
-    const fadeR = g.createLinearGradient(x0 + W * .90, 0, x0 + W, 0); fadeR.addColorStop(0, 'rgba(18,15,12,0)'); fadeR.addColorStop(1, 'rgba(18,15,12,.8)');
-    g.fillStyle = fadeR; g.fillRect(x0 + W * .90, y0, W * .10, H);
+    g.strokeStyle = '#ff9a2e'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(headX, y0 + H * .08); g.lineTo(headX, y0 + H * .94); g.stroke();
     g.restore();
     const cc = $('#curChord'); if (cc) { const nm = curChordName(); if (cc.textContent !== nm) cc.textContent = nm || '—'; }
   }
@@ -312,7 +299,7 @@
     while (g.measureText(title).width > cw - 190 && title.length > 6) title = title.slice(0, -2);
     g.fillText(title, cx + 28, cy + 102);
     g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '900 58px system-ui,sans-serif';
-    g.shadowColor = 'rgba(255,140,26,.4)'; g.shadowBlur = 16; g.fillText(curChordName() || '—', cx + cw - 28, cy + 108); g.shadowBlur = 0;
+    g.fillText(curChordName() || '—', cx + cw - 28, cy + 108);
     g.textAlign = 'left';
     drawStrip(g, cx + 16, cy + 116, cw - 32, ch - 128);
     const fbC = $('#fretboard');

@@ -10,11 +10,13 @@
 <!-- Tela principal: igual ao vídeo de referência (cores/branding próprios):
      topo SOLO/ACORDES + título, tablatura rolando com acordes, braço em close. -->
 <section class="stage reelStage" id="guitarStage">
-  <div class="reelHead">
-    <div class="reelWords"><div class="rwSolo">SOLO</div><div class="rwChords">ACORDES</div></div>
-    <div class="reelTitle"><div class="hymn-title" id="hymnTitle">Carregando…</div><div class="muted" id="hymnMeta">&nbsp;</div><div class="reelBrand">Soprano e Acordes CCB</div></div>
+  <div class="topCard">
+    <div class="cardWords"><span class="cwSolo">S O L O</span><span class="cwBrand">@digitahinos</span><span class="cwChords">A C O R D E S</span></div>
+    <div class="cardTitleRow"><div class="hymn-title" id="hymnTitle">Carregando…</div><div class="curChord" id="curChord">—</div></div>
+    <canvas id="tabStrip" aria-label="Tablatura do soprano, rolando"></canvas>
+    <div class="muted cardMeta" id="hymnMeta">&nbsp;</div>
   </div>
-  <div class="screen neck"><canvas id="tabStrip" aria-label="Tablatura do soprano com acordes, rolando"></canvas><canvas id="fretboard"></canvas></div>
+  <div class="screen neck"><canvas id="fretboard"></canvas></div>
   <div class="reelControls">
     <button id="playBtn" aria-label="Tocar">▶</button><button id="stopBtn" aria-label="Parar">■</button><button id="restartBtn" aria-label="Início">↺</button>
     <div class="progress-wrap"><input class="progress" id="progress" type="range" min="0" max="1000" value="0" aria-label="Posição"></div><div class="time" id="clock">00:00 / 00:00</div>

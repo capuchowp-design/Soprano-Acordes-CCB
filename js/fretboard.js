@@ -37,7 +37,7 @@
       this.str = [0, 0, 0, 0, 0, 0].map(() => ({ amp: 0, rt0: 0, freq: 9 }));
       this.ob = [0, 1, 2, 3, 4, 5].map(() => ({ a: 0, on: false })); this.rhN = [[], [], [], []];
       this.rh = RH_NAME.map((n, k) => ({ s: RH_REST[k], y: null, rt0: -9, pulse: 0 }));
-      this.mel = []; this.jump = null; this.lastMel = -1; this.last = -1; this.spb = 1; this.now = 0; this.idx = 0; this.cams = null; this.views = null; this.reg = null;
+      this.mel = []; this.introT0 = 0; this.introTitle = ''; this.introSub = ''; this.jump = null; this.lastMel = -1; this.last = -1; this.spb = 1; this.now = 0; this.idx = 0; this.cams = null; this.views = null; this.reg = null;
       this.resize();
     }
     resize() {
@@ -49,6 +49,8 @@
     setCamMode(m) { m = m === 'follow' ? 'left' : m; this.camMode = ['full', 'right', 'left', 'both'].includes(m) ? m : 'full'; this.cams = null; }
     setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(n => n.role === 'melody' || n.role === 'solo'); this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
       this.rhN = [[], [], [], []]; this.notes.forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
+    startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; this.cams = null; }
+    introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
     reset() { this.jump = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
     pluck(s, t, vel) {
       const st = this.str[s]; st.amp = Math.min(1, .55 + vel * .7); st.rt0 = now_s(); st.freq = 8 + (5 - s) * .5;
@@ -68,8 +70,9 @@
       const full = this.fullCam(v.w, v.h); if (v.k === 'full') return full; const a = ANG * .5;
       if (v.k === 'right') { const vw = v.two ? 240 : 340; return { cx: -(v.two ? 582 : 566), cy: -2, s: clamp(v.w / vw, full.s, 5.2), a }; }
       let reg = this.reg || { lo: 1, hi: 5 }; if (reg.hi <= 6) reg = { lo: Math.min(reg.lo, 1), hi: Math.max(reg.hi, 5) }; const dLo = D(Math.max(0, reg.lo - 1.3)), dHi = D(reg.hi + .9);
-      const minVW = v.w < 350 ? 175 : v.w < 600 ? 225 : 400; const vw = Math.max(minVW, (dHi - dLo) * 1.3 + 70);
-      return { cx: -(dLo + dHi) / 2, cy: -2, s: clamp(Math.max(v.w / vw, v.h / 142), full.s, 6.5), a: -0.30 };
+      // diagonal dos prints: cabeça/tarraxas no topo-esquerda, braço descendo para a direita
+      const sc = clamp(v.w / 150, full.s, 3.4);
+      return { cx: -(dLo + dHi) / 2 + 66, cy: 0, s: sc, a: -2.18 };
     }
     update(now, dt, spb) {
       this.spb = spb || 1; const N = this.notes;
@@ -85,7 +88,13 @@
       if (cnt) this.reg = { lo, hi }; else if (opn) this.reg = { lo: this.capo + 1, hi: this.capo + 4 }; else if (!act.length && !opn && this.reg) this.reg = { lo: Math.max(1, this.reg.lo * .98), hi: Math.max(this.reg.lo + 3, this.reg.hi * .98) };
       const vs = this.layout(); const key = this.camMode + '|' + vs.map(v => v.w + 'x' + v.h).join('|');
       if (!this.cams || this.camKey !== key) { this.cams = vs.map(v => this.target(v)); this.camKey = key; }
-      const k = 1 - Math.exp(-dt * 3.6); vs.forEach((v, i) => { const tg = this.target(v), c = this.cams[i]; ['cx', 'cy', 's', 'a'].forEach(f => { c[f] += (tg[f] - c[f]) * k; }); }); this.views = vs;
+      const k = 1 - Math.exp(-dt * 3.6); const ie = this.introElapsed();
+      vs.forEach((v, i) => { let tg = this.target(v); const c = this.cams[i];
+        if (ie < 2.6 && v.k === 'left') { // abertura: inteiro deitado -> inclina e foca no braço
+          const full = this.fullCam(v.w, v.h); const u = clamp((ie - 1.15) / 1.15, 0, 1), e = u * u * (3 - 2 * u);
+          tg = { cx: full.cx + (tg.cx - full.cx) * e, cy: full.cy + (tg.cy - full.cy) * e, s: full.s + (tg.s - full.s) * e, a: full.a + (tg.a - full.a) * e };
+          c.cx = tg.cx; c.cy = tg.cy; c.s = tg.s; c.a = tg.a;
+        } else ['cx', 'cy', 's', 'a'].forEach(f => { c[f] += (tg[f] - c[f]) * k; }); }); this.views = vs;
       // posição suavizada das bolinhas (uma vez por quadro, igual em todas as vistas)
       const rt = now_s(), capo = this.capo;
       this.rh.forEach((r, i) => {   // cada dedo já fica EM CIMA da corda da sua próxima nota; ao tocar, só pulsa
@@ -101,12 +110,25 @@
       this.fing.forEach(f => { f.a += ((f.on ? 1 : 0) - f.a) * (1 - Math.exp(-dt * (f.on ? 22 : 11))); });
       this.str.forEach(s => { s.amp *= Math.exp(-dt * 2.4); });
       this.now = now; this.act = act;
-      // marcador que PULA de uma nota do soprano para a outra ao tocar
-      let mi2 = -1; for (let i = 0; i < this.mel.length; i++) { if (this.mel[i].t <= now + 1e-6) mi2 = i; else break; }
-      if (mi2 >= 0 && mi2 !== this.lastMel) {
-        const pos = n => { const af = this.capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(this.capo) + D(this.capo + 1)) / 2; return { x: -dp, y: SY(n.s, dp) }; };
-        const to = pos(this.mel[mi2]); const from = this.lastMel >= 0 && this.mel[this.lastMel] ? pos(this.mel[this.lastMel]) : to;
-        this.jump = { from, to, t0: now_s(), dur: .34 }; this.lastMel = mi2;
+      // bolinha de pingue-pongue: salta em arco da nota anterior e POUSA na atual
+      // exatamente quando o som toca (voo termina no onset da nota)
+      {
+        const pos = n => { const af = this.capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(this.capo) - 14); return { x: -dp, y: SY(n.s, Math.max(0, dp)) }; };
+        let ci = -1; for (let i = 0; i < this.mel.length; i++) { if (this.mel[i].t <= now + 1e-6) ci = i; else break; }
+        this.ball = null;
+        const spb = Math.max(.2, this.spb);
+        if (ci >= 0 && ci + 1 < this.mel.length) {
+          const prev = this.mel[ci], next = this.mel[ci + 1];
+          const flight = Math.min(next.t - prev.t, 0.48 / spb); // duração do salto (em tempos)
+          const startT = next.t - flight;
+          if (flight > 0.02 && now >= startT && now < next.t)
+            this.ball = { from: pos(prev), to: pos(next), u: (now - startT) / flight, landed: false };
+        }
+        if (!this.ball && ci >= 0) { // pousada na nota atual, com anel de impacto
+          const cur = this.mel[ci], age = (now - cur.t) * spb; // segundos desde o pouso
+          if (age < 0.5) this.ball = { from: pos(cur), to: pos(cur), u: 1, landed: true, age };
+        }
+        this.lastMel = ci;
       }
       const top = act.find(n => n.role === 'melody' || n.role === 'solo') || act[0] || null;
       const last = [...N].reverse().find(n => n.t <= now + 1e-6 && (n.role === 'melody' || n.role === 'solo'));
@@ -115,7 +137,7 @@
     /* ---------- desenho ---------- */
     drawBody(x, s) {
       // corpo
-      const bg = x.createLinearGradient(0, -200, 0, 200); bg.addColorStop(0, '#1d1c19'); bg.addColorStop(.5, '#151412'); bg.addColorStop(1, '#0c0c0b');
+      const bg = x.createLinearGradient(0, -200, 0, 200); bg.addColorStop(0, '#4a2f1a'); bg.addColorStop(.45, '#33200f'); bg.addColorStop(1, '#1a1008');
       x.beginPath(); spline(x, BODY, [1, 1, 0]); x.closePath(); x.fillStyle = bg; x.fill();
       x.lineJoin = 'round'; x.strokeStyle = GOLD; x.lineWidth = 2.6; x.stroke();
       x.beginPath(); spline(x, BODY.map(p => [(p[0] - 590) * .955 + 590, p[1] * .93]), [1, 1, 0]); x.closePath(); x.strokeStyle = 'rgba(216,193,140,.55)'; x.lineWidth = 1; x.stroke();
@@ -138,7 +160,9 @@
       // braço (madeira) e espelho
       const L = 462; x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
       x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); const rg = x.createLinearGradient(0, -30, 0, 30); rg.addColorStop(0, '#2e1a10'); rg.addColorStop(.55, '#1c0f08'); rg.addColorStop(1, '#120905'); x.fillStyle = rg; x.fill();
-      x.strokeStyle = 'rgba(140,90,50,.28)'; x.lineWidth = .7; for (let gy = -24; gy <= 24; gy += 6) { x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
+      for (let gy = -26; gy <= 26; gy += 3.2) { x.strokeStyle = gy % 9 < 3.2 ? 'rgba(190,125,70,.34)' : 'rgba(90,55,28,.30)'; x.lineWidth = .8; x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
+      const sheen = x.createLinearGradient(0, -fbh(120), 0, fbh(120)); sheen.addColorStop(0,'rgba(255,214,150,0)'); sheen.addColorStop(.38,'rgba(255,214,150,.16)'); sheen.addColorStop(.55,'rgba(255,240,205,.24)'); sheen.addColorStop(.75,'rgba(255,214,150,.05)'); sheen.addColorStop(1,'rgba(0,0,0,.28)'); x.beginPath(); x.moveTo(0,-fbh(0)); for(let d=0;d<=L;d+=20)x.lineTo(-d,-fbh(d)); for(let d=L;d>=0;d-=20)x.lineTo(-d,fbh(d)); x.closePath(); x.fillStyle=sheen; x.fill();
+      x.strokeStyle='rgba(245,230,200,.85)'; x.lineWidth=1.6; x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke(); x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=-fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke();
       x.lineWidth = 1.5; x.strokeStyle = GOLD; x.stroke();
       // marcadores
       x.fillStyle = 'rgba(232,218,178,.85)';
@@ -148,27 +172,43 @@
       x.fillStyle = '#efe6cc'; x.fillRect(-1.2, -fbh(0) - 1, 3.4, 2 * fbh(0) + 2);
       // tarraxas
       const col = [[5, 0], [4, 1], [3, 2], [2, 2], [1, 1], [0, 0]];
-      for (const [si, k] of col) { const top = si >= 3; const px = 40 + k * 42, py = (top ? -1 : 1) * (hh(px) - 7); x.beginPath(); x.arc(px, py, 3.2, 0, 7); x.fillStyle = CREAM; x.fill(); x.beginPath(); x.ellipse(px + 1, py + (top ? -9 : 9), 8, 5.4, 0, 0, 7); x.fillStyle = '#3b3326'; x.fill(); x.strokeStyle = GOLD; x.lineWidth = 1.2; x.stroke(); }
+      for (const [si, k] of col) { const top = si >= 3; const px = 40 + k * 42, py = (top ? -1 : 1) * (hh(px) - 7);
+        x.beginPath(); x.arc(px, py, 4.4, 0, 7); const mg = x.createRadialGradient(px - 1.5, py - 1.5, .5, px, py, 5); mg.addColorStop(0, '#ffffff'); mg.addColorStop(.55, '#c9ccd2'); mg.addColorStop(1, '#6d7078'); x.fillStyle = mg; x.fill(); x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = .8; x.stroke();
+        x.save(); x.translate(px + 1, py + (top ? -13 : 13)); x.rotate(top ? -.35 : .35);
+        const tg = x.createLinearGradient(-11, -7, 11, 7); tg.addColorStop(0, '#f2f3f5'); tg.addColorStop(.5, '#a9adb6'); tg.addColorStop(1, '#5f626b');
+        x.beginPath(); if (x.roundRect) x.roundRect(-11, -7, 22, 14, 6); else x.rect(-11, -7, 22, 14); x.fillStyle = tg; x.fill(); x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 1; x.stroke();
+        x.beginPath(); x.moveTo(-7, -3.5); x.lineTo(7, -3.5); x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 1.6; x.stroke(); x.restore(); }
     }
     draw(now) {
       const x = this.x, dpr = this.dpr, W = this.W, H = this.H; x.setTransform(dpr, 0, 0, dpr, 0, 0);
-      x.fillStyle = '#080807'; x.fillRect(0, 0, W, H);
+      x.fillStyle = '#0a0806'; x.fillRect(0, 0, W, H);
       const vs = this.views || this.layout(); const cams = this.cams || vs.map(v => this.target(v));
       vs.forEach((v, i) => this.scene(x, v, cams[i], now));
       if (vs.length > 1) { x.fillStyle = 'rgba(216,193,140,.55)'; if (vs[0].w === W) x.fillRect(0, vs[0].h, W, 2); else x.fillRect(vs[0].w, 0, 2, H); }
+      const ie2 = this.introElapsed();
+      if (ie2 < 1.7 && this.introTitle) { const al = ie2 < 1.15 ? Math.min(1, ie2 / .35) : Math.max(0, 1 - (ie2 - 1.15) / .55);
+        x.save(); x.globalAlpha = al; x.textAlign = 'center';
+        x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, H * .30, W, H * .24);
+        x.fillStyle = '#ff8c1a'; x.font = '800 15px system-ui,sans-serif'; x.fillText(this.introSub, W / 2, H * .375);
+        x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 12;
+        let fs = 34; x.font = '800 ' + fs + 'px system-ui,sans-serif';
+        while (x.measureText(this.introTitle).width > W - 36 && fs > 17) { fs -= 2; x.font = '800 ' + fs + 'px system-ui,sans-serif'; }
+        x.fillText(this.introTitle, W / 2, H * .375 + fs + 12); x.restore(); }
       const c = null; if (c) { x.fillStyle = '#f1dfb8'; x.font = '600 15px system-ui,sans-serif'; x.textAlign = 'left'; const nm = NAMES[((c.p % 12) + 12) % 12] + (Math.floor(c.p / 12) - 1); x.fillText(`${nm} • corda ${c.s + 1} • ${c.f === 0 ? 'solta' : 'casa ' + c.f}${c.fin ? ' • dedo ' + c.fin : ''}`, 16, 24); }
       x.textAlign = 'left';
     }
     scene(x, v, cam, now) {
       const W = v.w, H = v.h;
       x.save(); x.beginPath(); x.rect(v.x, v.y, v.w, v.h); x.clip();
-      const bgr = x.createRadialGradient(v.x + W / 2, v.y + H / 2, 20, v.x + W / 2, v.y + H / 2, Math.max(W, H) * .75); bgr.addColorStop(0, '#171512'); bgr.addColorStop(1, '#080807'); x.fillStyle = bgr; x.fillRect(v.x, v.y, W, H);
+      const bgr = x.createRadialGradient(v.x + W / 2, v.y + H / 2, 20, v.x + W / 2, v.y + H / 2, Math.max(W, H) * .75); bgr.addColorStop(0, '#33291f'); bgr.addColorStop(.55, '#1d1712'); bgr.addColorStop(1, '#090706'); x.fillStyle = bgr; x.fillRect(v.x, v.y, W, H);
       const s = cam.s; const nylon = this.type === 'nylon'; const capo = this.capo, rt = now_s();
       x.save(); x.translate(v.x + W / 2, v.y + H / 2); x.scale(s, s); x.rotate(cam.a); x.translate(-cam.cx, -cam.cy);
       this.drawBody(x, s); this.drawNeck(x, s);
       // números das casas (relativos ao capotraste, como na "casa" da legenda)
-      x.font = `900 ${(24 / s).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.fillStyle = '#ffffff'; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 6 / s;
-      for (let n = capo + 1; n <= 19; n++) { const cd = (D(n - 1) + D(n)) / 2; const gap = (D(n) - D(n - 1)) * s; const step = Math.max(1, Math.ceil(17 / gap)); if ((n - capo) % step) continue; x.fillText(String(n - capo), -cd, -fbh(cd) - 12 / s); } x.shadowBlur = 0;
+      const introWide = this.introElapsed() < 1.3;
+      x.font = `600 ${(30 / s).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(196,188,176,.92)'; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 6 / s;
+      for (let n = capo + 1; !introWide && n <= 19; n++) { const cd = (D(n - 1) + D(n)) / 2; const gap = (D(n) - D(n - 1)) * s; const step = Math.max(1, Math.ceil(20 / gap)); if ((n - capo) % step) continue;
+        x.save(); x.translate(-cd, fbh(cd) + 19 / s); x.rotate(-cam.a); x.fillText(String(n - capo), 0, 0); x.restore(); } x.shadowBlur = 0;
       // cordas
       const px = v => v / s; const base = [1.5, 1.8, 2.2, 2.7, 3.2, 3.7].map(w => w * (nylon ? 1 : .9)); const wk = .8 + .2 * clamp(s / 1.2, .5, 1.8);
       for (let si = 0; si < 6; si++) {
@@ -188,9 +228,9 @@
       }
       // capotraste
       if (capo > 0) {
-        const d = D(capo) - 4.5, h = fbh(d) + 8; const g = x.createLinearGradient(-d - 8, 0, -d + 8, 0); g.addColorStop(0, '#2b2b2b'); g.addColorStop(.5, '#9a9a9a'); g.addColorStop(1, '#2b2b2b');
-        x.fillStyle = g; x.beginPath(); x.roundRect ? x.roundRect(-d - 7, -h, 14, 2 * h, 5) : x.rect(-d - 7, -h, 14, 2 * h); x.fill();
-        x.save(); x.translate(-d, -h - 6 / s); x.fillStyle = '#e8d9b0'; x.font = `700 ${(12 / s).toFixed(2)}px system-ui,sans-serif`; x.fillText('CAPO ' + capo, 0, 0); x.restore();
+        const d = D(capo) - 4.5, h = fbh(d) + 3.5; const g = x.createLinearGradient(-d - 8, 0, -d + 8, 0); g.addColorStop(0, '#171717'); g.addColorStop(.5, '#6f6f6f'); g.addColorStop(1, '#171717');
+        x.fillStyle = g; x.beginPath(); x.roundRect ? x.roundRect(-d - 3.6, -h, 7.2, 2 * h, 3.4) : x.rect(-d - 3.6, -h, 7.2, 2 * h); x.fill();
+        if (v.k !== 'left') { x.save(); x.translate(-d, -h - 6 / s); x.fillStyle = '#e8d9b0'; x.font = `700 ${(12 / s).toFixed(2)}px system-ui,sans-serif`; x.fillText('CAPO ' + capo, 0, 0); x.restore(); }
       }
       // mão direita (p i m a): bolinha centrada na corda; pulsa ao palhetar
       for (let k = 0; k < 4; k++) {
@@ -199,26 +239,71 @@
         this.bubble(x, -RH_D[k], r.y, rr * (1 + .22 * r.pulse), RH_COL[k], RH_NAME[k], 1);
       }
       // mão esquerda (1 2 3 4)
-      this.fing.forEach((f, k) => { if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
-      // acompanhamento (acordes) discreto; soprano grande e brilhando
-      (this.act || []).forEach(n => { const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) + D(capo + 1)) / 2;
-        if (n.role === 'melody' || n.role === 'solo') this.bubble(x, -dp, SY(n.s, dp), clamp(17 / s, 10, 19), '#ff8c1a', n.f === 0 ? '0' : String(n.f), 1);
-        else { x.save(); x.globalAlpha = .5; x.beginPath(); x.arc(-dp, SY(n.s, dp), clamp(7 / s, 4, 8), 0, 7); x.fillStyle = '#ffd9a8'; x.fill(); x.restore(); } });
-      // o salto: arco + bolinha laranja voando de uma nota para a outra
-      if (this.jump && v.k !== 'right') {
-        const u = Math.min(1, (rt - this.jump.t0) / this.jump.dur), e = 1 - Math.pow(1 - u, 2);
-        const jx = this.jump.from.x + (this.jump.to.x - this.jump.from.x) * e;
-        const jy = this.jump.from.y + (this.jump.to.y - this.jump.from.y) * e - Math.sin(Math.PI * u) * (26 / Math.max(1, s * .55));
-        x.save(); x.strokeStyle = 'rgba(255,140,26,.75)'; x.lineWidth = Math.max(1.4, 3 / s); x.setLineDash([6 / s, 5 / s]);
-        x.beginPath(); for (let i = 0; i <= 24; i++) { const uu = i / 24; const ax = this.jump.from.x + (this.jump.to.x - this.jump.from.x) * uu; const ay = this.jump.from.y + (this.jump.to.y - this.jump.from.y) * uu - Math.sin(Math.PI * uu) * (26 / Math.max(1, s * .55)); if (i) x.lineTo(ax, ay); else x.moveTo(ax, ay); } x.stroke(); x.setLineDash([]);
-        x.shadowColor = '#ff8c1a'; x.shadowBlur = 26 / s; x.beginPath(); x.arc(jx, jy, clamp(13 / s, 8, 15), 0, 7); x.fillStyle = '#ff8c1a'; x.fill();
-        x.shadowBlur = 0; x.beginPath(); x.arc(jx, jy, clamp(5.5 / s, 3.5, 6.5), 0, 7); x.fillStyle = '#fff'; x.fill();
-        if (u >= 1) { const pu = Math.min(1, (rt - this.jump.t0 - this.jump.dur) / .45); if (pu < 1) { x.beginPath(); x.arc(this.jump.to.x, this.jump.to.y, clamp(17 / s, 10, 19) * (1 + pu * 1.5), 0, 7); x.lineWidth = Math.max(1.2, 3 / s); x.strokeStyle = `rgba(255,140,26,${(.8 * (1 - pu)).toFixed(2)})`; x.stroke(); } }
+      this.fing.forEach((f, k) => { if (v.k === 'left') return; if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
+      // acompanhamento (acordes) discreto
+      (this.act || []).forEach(n => { if (n.role === 'melody' || n.role === 'solo') return; const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) + D(capo + 1)) / 2;
+        x.save(); x.globalAlpha = .45; x.beginPath(); x.arc(-dp, SY(n.s, dp), clamp(7 / s, 4, 8), 0, 7); x.fillStyle = '#ffd9a8'; x.fill(); x.restore(); });
+      // digitações do soprano como nos prints: próximas em círculos pretos de borda branca,
+      // a atual laranja brilhando com o número da casa grande laranja ao lado e a corda dourada
+      if (v.k !== 'right' && !introWide) {
+        const posOf = n => { const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) - 14); return { x: -dp, y: SY(n.s, Math.max(0, dp)), dp }; };
+        let ci = -1; for (let i = 0; i < this.mel.length; i++) { if (this.mel[i].t <= now + 1e-6) ci = i; else break; }
+        const cur = ci >= 0 ? this.mel[ci] : null;
+        const curOn = cur && now - cur.t < Math.max(cur.hold || cur.d, .45);
+        if (curOn) { // corda dourada brilhando da nota atual em direção ao corpo
+          const cp = posOf(cur); x.save(); x.strokeStyle = 'rgba(255,205,90,.95)'; x.lineWidth = Math.max(1.6, 3.4 / s);
+          x.shadowColor = '#ffbe3c'; x.shadowBlur = 16 / s; x.lineCap = 'round';
+          x.beginPath(); x.moveTo(cp.x, cp.y); x.lineTo(-BRIDGE_D, SY(cur.s, BRIDGE_D)); x.stroke(); x.restore();
+        }
+        const seen = new Set();
+        for (let i = Math.max(0, ci); i < this.mel.length && i <= ci + 5; i++) {
+          const n = this.mel[i]; if (n.t > now + 3.2 / Math.max(.4, this.spb)) break;
+          const key = n.s + ':' + n.f; if (i !== ci && seen.has(key)) continue; seen.add(key);
+          const pp = posOf(n), r = clamp(14 / s, 4.6, 7.2), isCur = i === ci && curOn;
+          x.save();
+          if (isCur) { x.shadowColor = '#ff8c1a'; x.shadowBlur = 30 / s; }
+          x.beginPath(); x.arc(pp.x, pp.y, r, 0, 7);
+          x.fillStyle = isCur ? '#ff8c1a' : 'rgba(8,7,6,.92)'; x.fill();
+          x.lineWidth = Math.max(1.4, 2.6 / s); x.strokeStyle = isCur ? '#ffb35c' : 'rgba(255,255,255,.92)'; x.stroke();
+          x.shadowBlur = 0; x.fillStyle = isCur ? '#1a1206' : '#fff';
+          x.font = `800 ${(r * 1.05).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+          x.save(); x.translate(pp.x, pp.y); x.rotate(-cam.a); x.fillText(n.f === 0 ? '0' : String(n.f), 0, r * .05); x.restore(); x.textBaseline = 'alphabetic';
+          if (isCur && n.f > 0) { // número da casa grande, laranja, ao lado (lado dos números das casas)
+            x.fillStyle = '#ff8c1a'; x.font = `900 ${(36 / s).toFixed(2)}px system-ui,sans-serif`;
+            x.shadowColor = 'rgba(255,140,26,.55)'; x.shadowBlur = 12 / s;
+            x.save(); x.translate(pp.x, pp.y + fbh(Math.max(0, pp.dp)) - SY(n.s, Math.max(0, pp.dp)) + 21 / s); x.rotate(-cam.a); x.fillText(String(n.f), 0, 0); x.restore();
+          }
+          x.restore();
+        }
+      }
+      // bolinha branca de pingue-pongue + rastro curvo branco + anel de impacto no pouso
+      if (this.ball && v.k !== 'right' && this.introElapsed() >= 1.3) {
+        const b = this.ball, lift = 12 / Math.max(1, s * .5);
+        const arcPt = u => { const h = Math.sin(Math.PI * u) * lift; return { x: b.from.x + (b.to.x - b.from.x) * u + h * .82, y: b.from.y + (b.to.y - b.from.y) * u + h * .57 }; };
+        x.save(); x.lineCap = 'round';
+        if (!b.landed && b.u > 0.02) { // rastro: arco branco grosso que esmaece atrás da bolinha
+          const SEG = 26;
+          for (let i = 1; i <= SEG; i++) {
+            const u0 = b.u * (i - 1) / SEG, u1 = b.u * i / SEG, p0 = arcPt(u0), p1 = arcPt(u1);
+            x.strokeStyle = `rgba(255,255,255,${(0.08 + 0.85 * Math.pow(i / SEG, 1.6)).toFixed(2)})`;
+            x.lineWidth = Math.max(1.2, (2 + 5.5 * (i / SEG)) / s);
+            x.beginPath(); x.moveTo(p0.x, p0.y); x.lineTo(p1.x, p1.y); x.stroke();
+          }
+        }
+        const bp = b.landed ? b.to : arcPt(b.u), br = clamp(9 / s, 3.1, 4.8);
+        if (b.landed && b.age < 0.45) { const pu = b.age / 0.45; // anel de impacto
+          x.beginPath(); x.arc(b.to.x, b.to.y, clamp(14 / s, 4.6, 7.2) * (1 + pu * 1.6), 0, 7);
+          x.lineWidth = Math.max(1.2, 3.2 / s); x.strokeStyle = `rgba(255,170,70,${(.85 * (1 - pu)).toFixed(2)})`; x.stroke(); }
+        x.shadowColor = 'rgba(255,255,255,.9)'; x.shadowBlur = 14 / s;
+        const bg2 = x.createRadialGradient(bp.x - br * .35, bp.y - br * .4, br * .1, bp.x, bp.y, br * 1.05);
+        bg2.addColorStop(0, '#ffffff'); bg2.addColorStop(.7, '#f4f1ea'); bg2.addColorStop(1, '#cfc9bd');
+        x.beginPath(); x.arc(bp.x, bp.y, br, 0, 7); x.fillStyle = bg2; x.fill();
+        x.shadowBlur = 0; x.lineWidth = Math.max(.8, br * .1); x.strokeStyle = 'rgba(255,255,255,.95)'; x.stroke();
         x.restore();
       }
       // corda solta: anel "0" antes da pestana (como o "o" dos diagramas de acordes)
       const chips = [];
-      if (v.k !== 'right') this.ob.forEach((o, si) => {
+      if (v.k !== 'right' && v.k !== 'left') this.ob.forEach((o, si) => {
         if (o.a < .02) return; const rr = clamp(9.5 / s, 5.2, 9.5);
         // o "0" fica SEMPRE sobre a própria corda, na primeira casa livre; se a câmera estiver mais adiante, encosta na borda visível do braço
         const hw = Math.max(20, (W / 2 - 20) / s - rr); let d = D(capo) + (D(capo + 1) - D(capo)) * .5 + (si % 2) * rr * 2.1;

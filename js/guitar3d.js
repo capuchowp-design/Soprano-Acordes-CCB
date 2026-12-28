@@ -33,6 +33,16 @@
     return best;
   }
   DH.getBassColor = bassColor;
+  /* mão direita do fingerstyle: p polegar (cordas graves), i indicador, m médio, a anelar */
+  const RH_FINGERS = [
+    { name: 'p', label: 'polegar', col: '#ff4d7a' },
+    { name: 'i', label: 'indicador', col: '#2f9bff' },
+    { name: 'm', label: 'médio', col: '#f2b233' },
+    { name: 'a', label: 'anelar', col: '#a56bff' }];
+  DH.RH_FINGERS = RH_FINGERS;
+  const rhOf = n => n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3;
+  const rhRgb = k => hexRgb(RH_FINGERS[k].col).join(',');
+  const rhLight = k => hexRgb(RH_FINGERS[k].col).map(v => Math.round(v + (255 - v) * .6)).join(',');
   const bassRgb = () => hexRgb(bassColor()).join(',');
   const bassLight = () => hexRgb(bassColor()).map(v => Math.round(v + (255 - v) * .6)).join(',');
   const bassVec = () => hexRgb(bassColor()).map(v => v / 255);
@@ -69,6 +79,9 @@
     setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.mode = opts.mode || 'sacordes';
       // baixo só anima no modo solo + tônica/baixo; nos acordes ao fundo segue invisível
       this.bass = this.mode === 'simple' ? this.notes.filter(n => n.role === 'bass') : [];
+      // fingerstyle: TODAS as notas animam, repartidas pelos 4 dedos da mão direita
+      this.finger = this.mode === 'full' ? [[], [], [], []] : null;
+      if (this.finger) for (const n of this.notes) this.finger[rhOf(n)].push(n);
       this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0; this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
@@ -253,7 +266,8 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue;
         const f = this.absFret(n), k = Math.exp(-Math.pow((d - .35) / 1.15, 2)) + 1.2 * Math.exp(-Math.pow((d - .7) / .85, 2)); // peso contínuo, sem degrau
         s += k * fx(f); w += k; if (d >= -1.2 && d < 2.2) { lo = Math.min(lo, f); hi = Math.max(hi, f); } }
-      for (const n of this.bass) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue; // baixo entra no enquadramento (peso menor)
+      const focusExtra = this.finger ? this.notes.filter(n => !isSolo(n)) : this.bass;
+      for (const n of focusExtra) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue; // baixo/dedilhado entra no enquadramento (peso menor)
         const f = this.absFret(n), k = .45 * Math.exp(-Math.pow((d - .35) / 1.15, 2));
         s += k * fx(f); w += k; if (d >= -1.2 && d < 2.2) { lo = Math.min(lo, f); hi = Math.max(hi, f); } }
       let focus = w > 1e-4 ? s / w : fx(3), span = 0;
@@ -279,6 +293,15 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       const glowB = [0, 0, 0, 0, 0, 0]; let ben = 0, bage = 0;
       if (bn) { bage = (now - bn.t) * this.spb; ben = bage < Math.max(bn.hold, .3) * this.spb + .25 ? Math.exp(-bage * .9) : 0; glowB[bn.s] = .75 * ben; }
       const BC = bassColor(), BRGB = bassRgb(), BLIGHT = bassLight();
+      // fingerstyle: nota atual/próxima de CADA dedo da mão direita
+      this.fstate = null;
+      if (this.finger) { this.fstate = this.finger.map(list => {
+        let j = -1; while (j + 1 < list.length && list[j + 1].t <= now + 1e-6) j++;
+        const cur = list[j], nxt = list[j + 1];
+        const a2 = cur ? (now - cur.t) * this.spb : 9;
+        const e2 = cur && a2 < Math.max(cur.hold, .3) * this.spb + .25 ? Math.exp(-a2 * .9) : 0;
+        if (cur && e2 > 0) glow[cur.s] = Math.max(glow[cur.s], .75 * e2);
+        return { list, j, cur, nxt, age: a2, en: e2 }; }); }
       const fT = this.focusAt(now), dtc = clamp(dt || .016, .001, .05);
       if (this.camFocus == null || u < .98) { this.camFocus = fT; this.camVel = 0; this.camSpan = this.spanTarget || 0; }
       else { const om = 3.2, e = Math.exp(-om * dtc); // mola criticamente amortecida: zoom natural, contínuo, sem tranco
@@ -325,8 +348,9 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         g.addColorStop(0, `rgba(${rgb},${.6 * e})`); g.addColorStop(1, `rgba(${rgb},0)`); x2.fillStyle = g; x2.fillRect(p[0] - 90 * S, p[1] - 90 * S, 180 * S, 180 * S);
         const rp = (a * 1.6) % 1; if (a < .62) { x2.strokeStyle = `rgba(${light},${1 - a / .62})`; x2.lineWidth = 3 * S; x2.beginPath(); x2.ellipse(p[0], p[1], (24 + rp * 42) * S, (24 + rp * 42) * .7 * S, -.15, 0, 7); x2.stroke(); }
       };
-      stringGlow(bn, ben, bage, BC, BRGB, BLIGHT); // corda do baixo, na cor dele
-      stringGlow(n, en, age, ACC, RGB, LIGHT);
+      if (this.fstate) this.fstate.forEach((f, k) => stringGlow(f.cur, f.en, f.age, RH_FINGERS[k].col, rhRgb(k), rhLight(k)));
+      else { stringGlow(bn, ben, bage, BC, BRGB, BLIGHT); // corda do baixo, na cor dele
+        stringGlow(n, en, age, ACC, RGB, LIGHT); }
       x2.restore();
       // números das casas
       x2.save(); x2.globalAlpha = clamp((u - .8) * 5, 0, 1);
@@ -334,8 +358,31 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         if (isCapo) { x2.save(); x2.strokeStyle = ACC; x2.lineWidth = 3 * S; x2.beginPath(); x2.arc(p[0], p[1], 26 * S, 0, 7); x2.stroke(); x2.restore(); }
         txt(k, p[0], p[1], on || onB || isCapo ? 40 : 31, on || isCapo ? ACC : onB ? BC : (this.capo && k < this.capo ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.55)'), 700); }
       x2.restore();
+      // FINGERSTYLE: marcadores de todas as notas, cor = dedo da mão direita (p/i/m/a)
+      if (this.fstate) {
+        const fseen = new Set(), flist = [];
+        this.fstate.forEach((f, k) => {
+          if (f.cur && f.en > .05) { flist.push([f.cur, k, true]); fseen.add(k + ':' + f.cur.s + '_' + f.cur.f); }
+          for (let j = f.j + 1; j < f.list.length && (f.list[j].t - now) * this.spb < 4.5; j++) {
+            const mm = f.list[j], key = k + ':' + mm.s + '_' + mm.f;
+            if (!fseen.has(key)) { fseen.add(key); flist.push([mm, k, false, (mm.t - now) * this.spb]); } }
+        });
+        for (const [mm, k, on, d] of flist.reverse()) {
+          const col = RH_FINGERS[k].col, p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
+          x2.globalAlpha = (on ? 1 : clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1);
+          x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7);
+          x2.fillStyle = on ? col : '#10131a'; x2.fill(); x2.lineWidth = 3 * S; x2.strokeStyle = on ? '#fff' : col; x2.stroke();
+          x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0);
+          txt(mm.f, 0, 0, 22 * s / S, on ? '#10131a' : col, 800); x2.restore();
+          // letrinha do dedo (p/i/m/a) no canto do marcador
+          x2.beginPath(); x2.arc(p[0] + 20 * s, p[1] - 15 * s, 10 * s, 0, 7); x2.fillStyle = col; x2.fill();
+          x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
+          txt(RH_FINGERS[k].name, p[0] + 20 * s, p[1] - 15 * s + 1, 13 * s / S, '#10131a', 800);
+          x2.globalAlpha = 1;
+        }
+      }
       // digitações do BAIXO (só no modo solo + tônica): atual na cor dele, próximas com borda dele
-      if (this.bass.length) {
+      if (!this.fstate && this.bass.length) {
         const bseen = new Set(), blist = [];
         if (bn && ben > .05) { blist.push([bn, true]); bseen.add(bn.s + '_' + bn.f); }
         for (let k = bi + 1; k < this.bass.length && (this.bass[k].t - now) * this.spb < 4.5; k++) { const mm = this.bass[k], key = mm.s + '_' + mm.f; if (!bseen.has(key)) { bseen.add(key); blist.push([mm, false, (mm.t - now) * this.spb]); } }
@@ -346,8 +393,9 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
           x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0); txt(mm.f, 0, 0, 22 * s / S, on ? '#10131a' : BC, 800); x2.restore(); x2.globalAlpha = 1;
         }
       }
-      // digitações do solo: atual destacada + próximas
+      // digitações do solo: atual destacada + próximas (no fingerstyle, bloco acima)
       const seen = new Set(), list = [];
+      if (!this.fstate) {
       if (n && en > .05) { list.push([n, true]); seen.add(n.s + '_' + n.f); }
       for (let k = i + 1; k < this.mel.length && (this.mel[k].t - now) * this.spb < 4.5; k++) { const mm = this.mel[k], key = mm.s + '_' + mm.f; if (!seen.has(key)) { seen.add(key); list.push([mm, false, (mm.t - now) * this.spb]); } }
       for (const [mm, on, d] of list.reverse()) {
@@ -356,8 +404,9 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7); x2.fillStyle = on ? ACC : '#10131a'; x2.fill(); x2.lineWidth = 2.5 * S; x2.strokeStyle = '#fff'; x2.stroke();
         x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0); txt(mm.f, 0, 0, 22 * s / S, on ? '#0c1402' : '#fff', 800); x2.restore(); x2.globalAlpha = 1;
       }
+      }
       // bolinhas de pingue-pongue: saltam da nota anterior e pousam quando o som toca
-      const ball = (cur, next, trailCol, shadowLight, fillCol, coreCol, durMax) => {
+      const ball = (cur, next, trailCol, shadowLight, fillCol, coreCol, durMax, letter) => {
         if (!next || u <= .98) return;
         const a = cur || next, durB = clamp((next.t - (cur ? cur.t : next.t - .5 / this.spb)) * this.spb, .2, durMax);
         const uu = clamp(((now - next.t) * this.spb + durB) / durB, 0, 1);
@@ -369,10 +418,12 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         for (let k = 0; k < 24; k++) { const p = pt(tail + (uu - tail) * k / 24), qq = pt(tail + (uu - tail) * (k + 1) / 24); x2.strokeStyle = trailCol; x2.lineWidth = (1.5 + 10 * k / 24) * S; x2.beginPath(); x2.moveTo(p[0], p[1]); x2.lineTo(qq[0], qq[1]); x2.stroke(); }
         const hp = pt(uu); x2.fillStyle = fillCol; x2.beginPath(); x2.arc(hp[0], hp[1], 9 * S, 0, 7); x2.fill();
         if (coreCol) { x2.fillStyle = coreCol; x2.beginPath(); x2.arc(hp[0] - 2.5 * S, hp[1] - 2.5 * S, 3.5 * S, 0, 7); x2.fill(); }
+        if (letter) txt(letter, hp[0], hp[1] + S, 12, '#10131a', 800);
         x2.restore();
       };
-      ball(bn, bnx, BC, BLIGHT, BC, '#fff', .8); // bolinha do baixo, na cor dele
-      ball(n, nx, '#fff', LIGHT, '#fff', null, .55); // bolinha do solo, branca como sempre
+      if (this.fstate) this.fstate.forEach((f, k) => ball(f.cur, f.nxt, RH_FINGERS[k].col, rhLight(k), RH_FINGERS[k].col, '#fff', .8, RH_FINGERS[k].name)); // 4 bolinhas: p i m a
+      else { ball(bn, bnx, BC, BLIGHT, BC, '#fff', .8); // bolinha do baixo, na cor dele
+        ball(n, nx, '#fff', LIGHT, '#fff', null, .55); } // bolinha do solo, branca como sempre
       x2.fillStyle = this.vig; x2.fillRect(0, 0, W, H);
     }
     overlay() {
@@ -391,6 +442,23 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         x2.strokeStyle = ACC; x2.beginPath(); x2.moveTo(clamp(p[0], px + 16 * S, px + pw - 16 * S), py + ph); x2.lineTo(p[0], p[1]); x2.stroke();
         x2.fillStyle = ACC; x2.beginPath(); x2.arc(p[0], p[1], 6 * S, 0, 7); x2.fill();
         txt(label, px + pw / 2, py + ph / 2 + S, 21, '#fff', 800); x2.restore();
+      }
+      // legenda dos dedos da mão direita (fingerstyle)
+      if (this.mode === 'full' && (this.panelK || 0) > .5) {
+        const labels = RH_FINGERS.map(f => f.name + ' ' + f.label);
+        x2.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`;
+        const widths = labels.map(l => x2.measureText(l).width + 44 * S);
+        const total = widths.reduce((a, b) => a + b, 0) + 18 * S * 3;
+        let lx = (W - total) / 2; const ly = H * 1108 / 1280;
+        x2.save(); x2.beginPath(); x2.roundRect(lx - 18 * S, ly - 27 * S, total + 36 * S, 54 * S, 27 * S);
+        x2.fillStyle = 'rgba(10,12,16,.85)'; x2.fill(); x2.strokeStyle = 'rgba(255,255,255,.18)'; x2.lineWidth = 1.4 * S; x2.stroke();
+        RH_FINGERS.forEach((f, k) => {
+          x2.beginPath(); x2.arc(lx + 15 * S, ly, 14 * S, 0, 7); x2.fillStyle = f.col; x2.fill();
+          x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
+          txt(f.name, lx + 15 * S, ly + S, 16, '#10131a', 800);
+          txt(f.label, lx + 36 * S, ly + S, 20, '#fff', 700, 'left');
+          lx += widths[k] + 18 * S;
+        }); x2.restore();
       }
       // marca d'água
       x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;

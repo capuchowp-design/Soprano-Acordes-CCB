@@ -235,8 +235,9 @@
     g.strokeStyle = ACC + '88'; g.lineWidth = 1.5 * S; g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.stroke();
     g.beginPath(); g.moveTo(X, Y + 52 * S); g.lineTo(X + w, Y + 52 * S); g.stroke();
     try { g.letterSpacing = (4 * S) + 'px'; } catch (e) { }
-    const bassMode = st.opts && st.opts.mode === 'simple'; const BC = DH.getBassColor ? DH.getBassColor() : '#ff4d7a';
-    txt('SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt(bassMode ? 'BAIXO' : 'ACORDES', X + w - 20 * S, Y + 27 * S, 15, bassMode ? BC : ACC, 700, 'right');
+    const bassMode = st.opts && st.opts.mode === 'simple'; const fsMode = st.opts && st.opts.mode === 'full'; const BC = DH.getBassColor ? DH.getBassColor() : '#ff4d7a'; const RH = DH.RH_FINGERS || [];
+    const rhOf = n => n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3;
+    txt(fsMode ? 'FINGERSTYLE' : 'SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt(bassMode ? 'BAIXO' : fsMode ? 'p i m a' : 'ACORDES', X + w - 20 * S, Y + 27 * S, 15, bassMode ? BC : ACC, 700, 'right');
     try { g.letterSpacing = '0px'; } catch (e) { }
     const capoNow = st.arr ? st.arr.capo : 0;
     txt(capoNow ? 'CAPOTRASTE · casa ' + capoNow : '@digitahinos', X + w / 2, Y + 27 * S, capoNow ? 16 : 17, capoNow ? ACC : '#c9ced8', capoNow ? 800 : 400);
@@ -258,15 +259,15 @@
     for (const e of player.entries) { const bx = tx(e.tl0) - 24 * S; g.beginPath(); g.moveTo(bx, sy(0)); g.lineTo(bx, sy(5)); g.stroke(); }
     const lyrOn = $('#lyrics').value === 'on'; let lastLyX = -999; const seen = new Set();
     if (st.arr) for (const ev of player.events) { const isBass = bassMode && ev.n.role === 'bass';
-      if (!isBass && ev.n.role !== 'melody' && ev.n.role !== 'solo') continue;
+      if (!fsMode && !isBass && ev.n.role !== 'melody' && ev.n.role !== 'solo') continue;
       const px = tx(ev.tl), py = sy(ev.n.s); if (px < X - 30 * S || px > X + w + 30 * S) continue;
       const key = ev.n.role + ':' + ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
-      const cur = isBass ? ev === curBassEv : ev === curEv, past = ev.tl < beat - 1e-6;
+      const cur = fsMode ? Math.abs(ev.tl - beat) < .26 : isBass ? ev === curBassEv : ev === curEv, past = ev.tl < beat - 1e-6;
       g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1);
       if (cur) { g.strokeStyle = isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
-      txt(String(ev.n.f), px, py + S, 25, isBass ? BC : cur ? ACC : '#fff', 700);
-      if (!isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
+      txt(String(ev.n.f), px, py + S, 25, fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : cur ? ACC : '#fff', 700);
+      if (!fsMode && !isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
     }
     if (lyrOn) { const lt = lyricTimeline(); g.globalAlpha = k;
       lt.forEach((ly, i) => { const px = tx(ly.tl); if (px < X - 30 * S || px > X + w + 30 * S) return;
@@ -514,7 +515,7 @@
   // restaura preferências
   ['guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
   $('#verseMode').value = prefs.verseMode === 'full' ? 'full' : 'one'; // padrão: um verso só, como W grava
-  $('#mode').value = ['sacordes', 'sacordes_suave', 'simple', 'soponly'].includes(prefs.mode) ? prefs.mode : 'sacordes';
+  $('#mode').value = ['sacordes', 'sacordes_suave', 'simple', 'soponly', 'full'].includes(prefs.mode) ? prefs.mode : 'sacordes';
   if (prefs.transpose !== undefined) $('#transpose').value = String(prefs.transpose);
   $('#screenMode').value = 'guitar'; $('#scoreStage').classList.add('hidden'); $('#chordBar').style.display = 'none';
   applyCam(prefs.camMode === 'follow' ? 'left' : (prefs.camMode || 'left'), false);

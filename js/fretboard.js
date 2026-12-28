@@ -50,8 +50,8 @@
     }
     /** modos: full (inteiro), right (mão direita), left (mão esquerda), both (as duas mãos, tela dividida) */
     setCamMode(m) { m = m === 'follow' ? 'left' : m; this.camMode = ['full', 'right', 'left', 'both'].includes(m) ? m : 'full'; this.cams = null; }
-    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.mode = opts.mode || 'sacordes'; this.bass = this.mode === 'simple' ? this.notes.filter(n => n.role === 'bass') : []; this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
-      this.rhN = [[], [], [], []]; this.mel.forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
+    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.mode = opts.mode || 'sacordes'; this.bass = this.mode === 'simple' ? this.notes.filter(n => n.role === 'bass') : []; this.finger = this.mode === 'full' ? this.notes : null; this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
+      this.rhN = [[], [], [], []]; (this.finger || this.mel).forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; this.cams = null; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
     reset() { this.jump = null; this.bidx = 0; this.ballB = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
@@ -80,7 +80,8 @@
     }
     update(now, dt, spb) {
       this.spb = spb || 1; const N = this.mel; // visual: acordes nunca entram; baixo só no modo solo + tônica
-      while (this.idx < N.length && N[this.idx].t <= now + 1e-6) { const n = N[this.idx++]; if (now - n.t < 0.6) this.pluck(n.s, now, .9); }
+      const animN = this.finger || N;
+      while (this.idx < animN.length && animN[this.idx].t <= now + 1e-6) { const n = animN[this.idx++]; if (now - n.t < 0.6) this.pluck(n.s, now, .9); }
       if (this.bass.length) { if (this.bidx === undefined || this.bidx > this.bass.length) this.bidx = 0;
         while (this.bidx < this.bass.length && this.bass[this.bidx].t <= now + 1e-6) { const n = this.bass[this.bidx++]; if (now - n.t < 0.6) this.pluck(n.s, now, .8); } }
       const act = []; const lead = 0.14 / Math.max(.2, this.spb);

@@ -206,7 +206,22 @@
   $('#speed').onchange = () => rebuild(false);
   $('#volume').oninput = e => player.setVolume(Number(e.target.value) / 100);
   ['mode', 'guitar', 'capoSel'].forEach(id => $('#' + id).addEventListener('change', () => { prefs[id] = $('#' + id).value; savePrefs(); rebuild(false); }));
-  $('#transpose').addEventListener('change', () => rebuild(false));
+  $('#transpose').addEventListener('change', () => { prefs.transpose = $('#transpose').value; savePrefs(); rebuild(false); });
+  const ekb = $('#easyKeyBtn'); if (ekb) ekb.onclick = () => { // transpor para o tom de execução mais fácil (acordes + alcance da melodia)
+    if (!st.har) return; let best = null;
+    for (let tr = -6; tr <= 6; tr++) {
+      const chords = st.har.chords.map(c => Object.assign({}, c, { root: mod(c.root + tr, 12) }));
+      const mel = st.lines.S.map(x => x.p + tr); const mn = Math.min(...mel), mx = Math.max(...mel);
+      const cap = DH.harmony.chooseCapo(chords, mn, mx);
+      let cost = cap.table.find(r => r.capo === cap.capo).total + Math.abs(tr) * 0.06;
+      if (mn < 40) cost += (40 - mn) * 0.8; if (mx > 81) cost += (mx - 81) * 0.8;
+      if (!best || cost < best.cost) best = { tr, cost, capo: cap.capo };
+    }
+    $('#transpose').value = String(best.tr); prefs.transpose = String(best.tr); savePrefs();
+    const k = st.har.key, t = mod(k.tonic + best.tr, 12);
+    const msg = $('#easyKeyMsg'); if (msg) msg.textContent = 'Tom mais fácil: ' + KEYNAMES[k.mode][t] + (k.mode === 'minor' ? ' menor' : ' maior') + (best.tr ? ' (' + (best.tr > 0 ? '+' : '') + best.tr + ' semitons)' : ' (o original)') + (best.capo ? ', capo casa ' + best.capo : ', sem capo') + '.';
+    rebuild(false);
+  };
   ['notationMode', 'lyrics'].forEach(id => $('#' + id).addEventListener('change', () => { prefs[id] = $('#' + id).value; savePrefs(); if (st.arr) { drawScoreAndChords(); frame(true); } }));
   $('#leftHand').addEventListener('change', () => frame(true));
   /* visualização do violão: inteiro / mão direita / mão esquerda / as duas mãos */
@@ -429,7 +444,8 @@
 
   // restaura preferências
   ['guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
-  $('#mode').value = (prefs.mode === 'sacordes_suave') ? 'sacordes_suave' : 'sacordes'; // exibição sempre soprano + acordes
+  $('#mode').value = ['sacordes', 'sacordes_suave', 'simple', 'soponly'].includes(prefs.mode) ? prefs.mode : 'sacordes';
+  if (prefs.transpose !== undefined) $('#transpose').value = String(prefs.transpose);
   $('#screenMode').value = 'guitar'; $('#scoreStage').classList.add('hidden'); $('#chordBar').style.display = 'none';
   applyCam(prefs.camMode === 'follow' ? 'left' : (prefs.camMode || 'left'), false);
   window.__dh = { st, player, fb, openHymn, rebuild };

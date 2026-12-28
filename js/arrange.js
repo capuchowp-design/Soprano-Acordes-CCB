@@ -71,7 +71,7 @@
       items.forEach(o => { if (o.role === 'melody') return; o.alts = [{ p: o.p - 12, cost: 1.4 }, { p: o.p + 12, cost: 1.4 }].filter(a => a.p >= LO && a.p <= HI); });
       items.forEach(o => { o.alts.forEach(a => { a.p = a.p; }); });
     } else {
-      const mel = (mode === 'sacordes' || mode === 'sacordes_suave')
+      const mel = (mode === 'sacordes' || mode === 'sacordes_suave' || mode === 'simple' || mode === 'soponly')
         ? L.S.map(n => { let p = n.p, ad = false; while (p < LO) { p += 12; ad = true; } while (p > HI) { p -= 12; ad = true; } return Object.assign({}, n, { p, orig: n.p, adapted: ad || undefined }); })
         : fitLine(L.S, LO, HI);
       if (mode !== 'bassonly') mel.forEach(n => add(mk(n, 'melody', { voice: 1, pri: 0 })));

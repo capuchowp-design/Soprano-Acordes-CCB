@@ -154,7 +154,7 @@
     // Tablatura simples e legível: fundo liso, linhas e números brancos,
     // sem brilho/sombra. Só a nota atual e a linha do "agora" em laranja fino.
     g.save(); g.beginPath(); g.rect(x0, y0, W, H); g.clip();
-    g.fillStyle = '#171410'; g.fillRect(x0, y0, W, H);
+    g.fillStyle = 'rgba(20,23,30,.95)'; g.fillRect(x0, y0, W, H);
     const beat = player.beat, pxB = Math.max(64, W / 5.6);
     const headX = x0 + W * 0.30;
     const X = tl => headX + (tl - beat) * pxB;
@@ -171,19 +171,19 @@
         const key = ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
         const n = ev.n, y = tabTop + n.s * gap, now = ev === curEv && beat - ev.tl < Math.max(n.d, .5);
         const past = ev.tl < beat - 1e-6;
-        if (n.fin) { g.fillStyle = now ? '#ff9a2e' : 'rgba(255,170,90,.8)'; g.font = '600 ' + Math.round(fs * .48) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(String(n.fin), x, y - gap * .72); }
+        if (n.fin) { g.fillStyle = now ? DH.getAccent() : DH.getAccent(); g.font = '600 ' + Math.round(fs * .48) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(String(n.fin), x, y - gap * .72); }
         const tw = String(n.f).length > 1 ? fs * 1.12 : fs * .78;
-        g.fillStyle = '#171410'; g.fillRect(x - tw / 2, y - gap * .48, tw, gap * .96);
-        g.fillStyle = now ? '#ff9a2e' : (past ? 'rgba(255,255,255,.42)' : '#ffffff');
+        g.fillStyle = '#14171e'; g.fillRect(x - tw / 2, y - gap * .48, tw, gap * .96);
+        g.fillStyle = now ? DH.getAccent() : (past ? 'rgba(255,255,255,.42)' : '#ffffff');
         g.font = (now ? '800 ' : '650 ') + fs + 'px system-ui,sans-serif'; g.textAlign = 'center';
         g.fillText(String(n.f), x, y + 1);
         const ly = n.lyr || (n.lyrs && n.lyrs['1']);
-        if (ly && ly.text && x - lastLyX > Math.max(54, H * .42)) { lastLyX = x; g.fillStyle = now ? '#ffd9a8' : 'rgba(255,255,255,.82)'; g.font = '600 ' + Math.round(H * .095) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, Math.min(y0 + H * .94, tabBot + H * .16)); }
+        if (ly && ly.text && x - lastLyX > Math.max(54, H * .42)) { lastLyX = x; g.fillStyle = now ? '#ffffff' : 'rgba(255,255,255,.82)'; g.font = '600 ' + Math.round(H * .095) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, Math.min(y0 + H * .94, tabBot + H * .16)); }
       }
       g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1;
       for (const e of player.entries) { const x = X(e.tl0); if (x > x0 && x < x0 + W) { g.beginPath(); g.moveTo(x, tabTop); g.lineTo(x, tabBot); g.stroke(); } }
     }
-    g.strokeStyle = '#ff9a2e'; g.lineWidth = 2;
+    g.strokeStyle = DH.getAccent(); g.lineWidth = 2;
     g.beginPath(); g.moveTo(headX, y0 + H * .08); g.lineTo(headX, y0 + H * .94); g.stroke();
     g.restore();
     const cc = $('#curChord'); if (cc) { const nm = curChordName(); if (cc.textContent !== nm) cc.textContent = nm || '—'; }
@@ -300,20 +300,20 @@
   function drawRec() {
     if (!rec) return; const g = recC.getContext('2d'), W = recC.width, Hh = recC.height;
     const bg = g.createRadialGradient(W * .7, Hh * .3, 60, W * .7, Hh * .3, Hh * .8);
-    bg.addColorStop(0, '#2a241d'); bg.addColorStop(.5, '#171310'); bg.addColorStop(1, '#000');
+    bg.addColorStop(0, '#2b2e37'); bg.addColorStop(.5, '#171a23'); bg.addColorStop(1, '#000');
     g.fillStyle = bg; g.fillRect(0, 0, W, Hh); g.textBaseline = 'alphabetic';
     // cartão do topo: SOLO / @digitahinos / ACORDES, título + acorde grande, tablatura
     const cx = 56, cy = 62, cw = W - 112, ch = rec.top - 84;
     g.beginPath(); if (g.roundRect) g.roundRect(cx, cy, cw, ch, 26); else g.rect(cx, cy, cw, ch);
-    g.fillStyle = 'rgba(30,26,22,.95)'; g.fill(); g.strokeStyle = 'rgba(255,140,26,.8)'; g.lineWidth = 2.4; g.stroke();
-    g.textAlign = 'left'; g.fillStyle = '#ff8c1a'; g.font = '800 22px system-ui,sans-serif'; g.fillText('S O L O', cx + 24, cy + 40);
+    g.fillStyle = 'rgba(20,23,30,.95)'; g.fill(); g.strokeStyle = DH.getAccent(); g.lineWidth = 2.4; g.stroke();
+    g.textAlign = 'left'; g.fillStyle = DH.getAccent(); g.font = '800 22px system-ui,sans-serif'; g.fillText('S O L O', cx + 24, cy + 40);
     g.textAlign = 'center'; g.fillStyle = '#e8e2d8'; g.font = '600 22px system-ui,sans-serif'; g.fillText('@digitahinos', W / 2, cy + 40);
-    g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '800 22px system-ui,sans-serif'; g.fillText('A C O R D E S', cx + cw - 24, cy + 40);
+    g.textAlign = 'right'; g.fillStyle = DH.getAccent(); g.font = '800 22px system-ui,sans-serif'; g.fillText('A C O R D E S', cx + cw - 24, cy + 40);
     let title = ((st.cur && st.cur.title) || 'Soprano e Acordes CCB');
     g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '750 35px system-ui,sans-serif';
     while (g.measureText(title).width > cw - 165 && title.length > 6) title = title.slice(0, -2);
     g.fillText(title, cx + 24, cy + 92);
-    g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '900 50px system-ui,sans-serif';
+    g.textAlign = 'right'; g.fillStyle = DH.getAccent(); g.font = '900 50px system-ui,sans-serif';
     g.fillText(curChordName() || '—', cx + cw - 24, cy + 98);
     g.textAlign = 'left';
     drawStrip(g, cx + 14, cy + 104, cw - 28, ch - 114);
@@ -322,7 +322,7 @@
     try { g.drawImage(fbC, 0, rec.top, W, rec.nh); } catch (e) { }
     g.restore();
     const py = Hh - 58, pw = W - 56, pr = player.total ? Math.max(0, Math.min(1, player.beat / player.total)) : 0;
-    g.fillStyle = '#333'; g.fillRect(28, py, pw, 8); g.fillStyle = '#ff8c1a'; g.fillRect(28, py, Math.max(8, pw * pr), 8);
+    g.fillStyle = '#333'; g.fillRect(28, py, pw, 8); g.fillStyle = DH.getAccent(); g.fillRect(28, py, Math.max(8, pw * pr), 8);
     g.fillStyle = '#cfcfcf'; g.font = '500 24px system-ui,sans-serif';
     g.fillText(fmt(player.beat * player.spb) + ' / ' + fmt(player.total * player.spb), 28, Hh - 18);
     g.textAlign = 'right'; g.fillStyle = '#e5484d'; g.beginPath(); g.arc(W - 140, Hh - 26, 9, 0, 7); g.fill();
@@ -442,6 +442,11 @@
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { fb.resize(); if (st.arr) { drawScoreAndChords(); frame(true); } }, 200); });
   fb.last = 0;
 
+  const accIn = $('#accentColor');
+  const applyAccent = hex => { const c = DH.setAccent(hex); if (accIn) accIn.value = c; prefs.accent = c; savePrefs(); if (st.arr) frame(true); };
+  if (accIn) accIn.addEventListener('input', e => applyAccent(e.target.value));
+  document.querySelectorAll('[data-accent]').forEach(b => b.onclick = () => applyAccent(b.dataset.accent));
+  DH.setAccent(prefs.accent || '#a6f01e'); if (accIn) accIn.value = DH.getAccent();
   // restaura preferências
   ['guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
   $('#mode').value = ['sacordes', 'sacordes_suave', 'simple', 'soponly'].includes(prefs.mode) ? prefs.mode : 'sacordes';

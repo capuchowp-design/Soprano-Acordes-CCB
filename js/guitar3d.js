@@ -1,0 +1,328 @@
+/* Soprano e Acordes CCB — violão 3D (WebGL2), interface do projeto "Violão solo 3D"
+ * que W encaminhou, adaptada ao aplicativo: biblioteca/modos/tom do Soprano,
+ * letra embaixo da tablatura, verde-limão padrão com troca de cor, câmera que
+ * acompanha/aproxima nas notas e bolinha de pingue-pongue pousando no som.
+ * Acordes ao fundo = segundo violão invisível: só a corda do solo anima. */
+(function (G) {
+  'use strict';
+  const DH = (G.DH = G.DH || {});
+  const isSolo = n => n.role === 'melody' || n.role === 'solo';
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const ease = v => v * v * (3 - 2 * v);
+  const now_s = () => (G.performance ? G.performance.now() : Date.now()) / 1000;
+
+  /* ---------- cor de destaque (verde-limão do exemplo, trocável) ---------- */
+  let ACC = '#a6f01e', ACCV = [.65, .94, .12], RGB = '166,240,30', LIGHT = '219,249,165';
+  DH.setAccent = hex => {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return ACC;
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    ACC = hex.toLowerCase(); ACCV = c.map(v => v / 255); RGB = c.join(',');
+    LIGHT = c.map(v => Math.round(v + (255 - v) * .6)).join(',');
+    if (G.document) G.document.documentElement.style.setProperty('--acc', ACC);
+    return ACC;
+  };
+  DH.getAccent = () => ACC;
+
+  /* ---------- matemática / geometria (do projeto 3D) ---------- */
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], nrm = a => mul(a, 1 / Math.hypot(...a));
+  function mmul(a, b) { const r = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) r[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return r; }
+  function look(e, t, up) { const z = nrm(sub(e, t)), x = nrm(cross(up, z)), y = cross(z, x); return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]); }
+  function persp(fov, a, n, f) { const t = 1 / Math.tan(fov / 2); return new Float32Array([t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); }
+  function ortho(s, n, f) { return new Float32Array([1 / s, 0, 0, 0, 0, 1 / s, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1]); }
+  const L = 36, fx = n => L * (1 - Math.pow(2, -n / 12)), XEND = fx(19);
+  const neckHW = x => 1.62 + .030 * x, strZ = (s, x) => (-1 + s * 0.4) * (neckHW(x) - .22); // corda 0 = Mi aguda
+
+  class Guitar3D {
+    constructor(canvas) {
+      this.c = canvas; this.x = canvas.getContext('2d');
+      this.notes = []; this.mel = []; this.type = 'nylon'; this.capo = 0; this.camMode = 'left';
+      this.fing = [1, 2, 3, 4].map(() => ({ a: 0, on: false }));
+      this.introT0 = 0; this.introTitle = ''; this.introSub = ''; this.idx = 0; this.spb = 1; this.now = 0; this.last = -1;
+      this.gl3 = G.document.createElement('canvas');
+      this.gl = this.gl3.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: true });
+      if (!this.gl) throw new Error('WebGL2 indisponível');
+      this.buildScene(); this.resize();
+    }
+    resize() {
+      const r = this.c.getBoundingClientRect(); const dpr = Math.min(1.6, G.devicePixelRatio || 1);
+      const w = Math.max(300, Math.round((r.width || 405) * dpr)), h = Math.max(300, Math.round((r.height || 560) * dpr));
+      if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; this.gl3.width = w; this.gl3.height = h; this.allocTargets(); }
+      this.W = w; this.H = h;
+    }
+    setCamMode(m) { this.camMode = m; }
+    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0; this.reset(); }
+    startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; }
+    introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
+    reset() { this.idx = 0; }
+    absFret(n) { return n.f > 0 ? this.capo + n.f : 0; }
+    notePos(n) { const f = this.absFret(n); const x = f === 0 ? -.85 : fx(f - 1) * .28 + fx(f) * .72; return [x, .36, strZ(n.s, Math.max(x, 0))]; }
+
+    buildScene() {
+      const gl = this.gl, meshes = this.meshes = [];
+      const mesh = (P, N, UV, mat, col, extra = {}) => {
+        const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+        [[P, 3], [N, 3], [UV, 2]].forEach(([d, n], i) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); });
+        const m = Object.assign({ vao, n: P.length / 3, mat, col, glow: 0 }, extra); meshes.push(m); return m;
+      };
+      const builder = () => { const P = [], N = [], U = []; return { P, N, U,
+        tri(a, b, c, na, nb, nc, ua = [0, 0], ub = [0, 0], uc = [0, 0]) { P.push(...a, ...b, ...c); N.push(...na, ...nb, ...nc); U.push(...ua, ...ub, ...uc); },
+        quad(a, b, c, d, n, u) { n = n || nrm(cross(sub(b, a), sub(c, a))); u = u || [[a[0], a[2]], [b[0], b[2]], [c[0], c[2]], [d[0], d[2]]]; this.tri(a, b, c, n, n, n, u[0], u[1], u[2]); this.tri(a, c, d, n, n, n, u[0], u[2], u[3]); } }; };
+      function tube(B, pts, r, seg = 14, caps = true) {
+        const rings = [];
+        for (let i = 0; i < pts.length; i++) { const d = nrm(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]));
+          const a = nrm(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), b = cross(d, a), R = typeof r === 'function' ? r(i) : r, ring = [];
+          for (let j = 0; j <= seg; j++) { const t = j / seg * Math.PI * 2, n = add(mul(a, Math.cos(t)), mul(b, Math.sin(t))); ring.push([add(pts[i], mul(n, R)), n, [i, j / seg]]); } rings.push({ ring, d }); }
+        for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < seg; j++) { const a = rings[i].ring[j], b = rings[i + 1].ring[j], c = rings[i + 1].ring[j + 1], d = rings[i].ring[j + 1]; B.tri(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]); B.tri(a[0], c[0], d[0], a[1], c[1], d[1], a[2], c[2], d[2]); }
+        if (caps) for (const [k, s] of [[0, -1], [rings.length - 1, 1]]) { const { ring, d } = rings[k], n = mul(d, s); for (let j = 0; j < seg; j++) B.tri(pts[k], ring[j][0], ring[j + 1][0], n, n, n); }
+      }
+      function slab(B, poly, y0, y1, bev) {
+        const n = poly.length, c = poly.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
+        const ins = poly.map(p => { const d = [c[0] - p[0], c[1] - p[1]], l = Math.hypot(...d); return [p[0] + d[0] / l * bev, p[1] + d[1] / l * bev]; });
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = poly[i], b = poly[j];
+          B.tri([c[0], y1, c[1]], [ins[i][0], y1, ins[i][1]], [ins[j][0], y1, ins[j][1]], [0, 1, 0], [0, 1, 0], [0, 1, 0], c, ins[i], ins[j]);
+          let en = nrm([b[1] - a[1], 0, a[0] - b[0]]); if ((a[0] + b[0]) / 2 * en[0] + (a[1] + b[1]) / 2 * en[2] < c[0] * en[0] + c[1] * en[2]) en = mul(en, -1);
+          const m = nrm(add(en, [0, 1, 0]));
+          B.quad([ins[i][0], y1, ins[i][1]], [a[0], y1 - bev, a[1]], [b[0], y1 - bev, b[1]], [ins[j][0], y1, ins[j][1]], m);
+          B.quad([a[0], y1 - bev, a[1]], [a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1 - bev, b[1]], en); }
+      }
+      const M = (B, mat, col, e) => mesh(B.P, B.N, B.U, mat, col, e);
+      // espelho levemente abaulado, filetes e braço
+      { let B = builder(); const nx = 40, nz = 16; const pt = (i, j) => { const x = XEND * i / nx, w = neckHW(x), z = -w + 2 * w * j / nz; return [x, -.06 * (z / w) ** 2, z]; };
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) B.quad(pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j), [0, 1, 0]); M(B, 1, [.050, .022, .013]);
+        for (const s of [-1, 1]) { B = builder(); tube(B, [[0, -.13, s * (neckHW(0) + .02)], [XEND, -.13, s * (neckHW(XEND) + .02)]], .085, 10); M(B, 0, [.50, .27, .23]); }
+        B = builder(); slab(B, [[0, -neckHW(0)], [XEND, -neckHW(XEND)], [XEND, neckHW(XEND)], [0, neckHW(0)]], -1.0, -.12, .3); M(B, 1, [.13, .055, .025]); }
+      for (let n = 1; n <= 19; n++) { const x = fx(n), w = neckHW(x), B = builder(), p = []; for (let j = 0; j <= 12; j++) { const z = -w + 2 * w * j / 12; p.push([x, .015 - .06 * (z / w) ** 2, z]); } tube(B, p, .075, 12); M(B, 2, [.83, .76, .68]); }
+      { const B = builder(); slab(B, [[-.34, -neckHW(0) - .03], [0, -neckHW(0) - .03], [0, neckHW(0) + .03], [-.34, neckHW(0) + .03]], -.2, .2, .07); M(B, 0, [.80, .70, .52]); }
+      const disc = (x, z, r, y, col, mat) => { const B = builder(), p = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; p.push([x + r * Math.cos(a), z + r * Math.sin(a)]); } slab(B, p, y - .05, y, .02); M(B, mat, col); };
+      for (const n of [3, 5, 7, 9, 15, 17]) disc((fx(n - 1) + fx(n)) / 2, 0, .2, .012, [.50, .47, .40], 0);
+      for (const z of [-.75, .75]) disc((fx(11) + fx(12)) / 2, z, .2, .012, [.50, .47, .40], 0);
+      // cabeça + tarraxas
+      const HS = [[-.3, -1.66], [-1.6, -1.95], [-7.2, -2.45], [-7.7, -1.6], [-7.45, 0], [-7.7, 1.6], [-7.2, 2.45], [-1.6, 1.95], [-.3, 1.66]];
+      { let B = builder(); slab(B, HS, -.75, -.08, .16); M(B, 1, [.009, .008, .009]); B = builder(); slab(B, HS.map(p => [p[0], p[1] * 1.012]), -.95, -.76, .05); M(B, 1, [.16, .07, .03]); }
+      const posts = [[-2.0, -1.35], [-3.8, -1.55], [-5.6, -1.75], [-5.6, 1.75], [-3.8, 1.55], [-2.0, 1.35]];
+      for (let s = 0; s < 6; s++) {
+        const [px, pz] = posts[s], side = Math.sign(pz), chrome = [.72, .74, .76];
+        disc(px, pz, .36, -.02, chrome, 2); let B = builder(); tube(B, [[px, -.08, pz], [px, .55, pz], [px, .62, pz], [px, .95, pz], [px, 1.0, pz]], i => [.17, .17, .24, .19, .1][i], 18); M(B, 2, chrome);
+        const wound = s > 1;
+        if (wound) { const c = []; for (let i = 0; i <= 80; i++) { const a = i / 80 * Math.PI * 2 * 4; c.push([px + .205 * Math.cos(a), .18 + .3 * i / 80, pz + .205 * Math.sin(a)]); } B = builder(); tube(B, c, .036, 8); M(B, 2, [.66, .45, .27]); }
+        const edge = 1.95 + (-px - 1.6) * .09; B = builder(); tube(B, [[px, -.45, pz], [px, -.45, side * (edge + .75)]], .13, 12); M(B, 2, chrome);
+        B = builder(); const z0 = side * (edge + .65), z1 = side * (edge + 1.55); tube(B, [[px, -.45, z0], [px, -.45, z0 + side * .15], [px, -.45, z0 + side * .35], [px, -.45, z1 - side * .15], [px, -.45, z1]], i => [.2, .4, .5, .46, .26][i], 20); M(B, 2, chrome);
+        const r = [.021, .026, .036, .047, .060, .072][s], col = wound ? (s > 2 ? [.62, .43, .27] : [.66, .50, .32]) : [.80, .80, .82];
+        B = builder(); tube(B, [[px, .38, pz - side * .18], [-.14, .27, strZ(s, 0)]], r, 8); M(B, wound ? 3 : 2, col);
+        B = builder(); tube(B, [[-.14, .27, strZ(s, 0)], [0, .27, strZ(s, 0)], [XEND + 9, .34, strZ(s, XEND + 1)]], r, 10); M(B, wound ? 3 : 2, col, { str: s });
+      }
+      // caixa/corpo (abertura: violão inteiro deitado) + boca + cavalete
+      { const B = builder(), poly = [];
+        const outline = [[17.5, -2.1], [20, -3.4], [23, -4.6], [26.5, -5.2], [29.5, -4.6], [31.5, -3.2], [33, -4.4], [36, -6.2], [39.5, -6.8], [42, -5.4], [43, -2.6], [43.2, 0], [43, 2.6], [42, 5.4], [39.5, 6.8], [36, 6.2], [33, 4.4], [31.5, 3.2], [29.5, 4.6], [26.5, 5.2], [23, 4.6], [20, 3.4], [17.5, 2.1]];
+        slab(B, outline, -2.6, -.18, .5); M(B, 1, [.17, .075, .032]);
+        disc(27.5, 0, 2.15, -.12, [.015, .01, .008], 0);
+        const B2 = builder(); slab(B2, [[34.6, -2.6], [36.2, -2.6], [36.2, 2.6], [34.6, 2.6]], -.18, .22, .12); M(B2, 1, [.05, .025, .015]); }
+      // textura procedural de madeira
+      const makeTex = (w, h, paint) => { const c = G.document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+        const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      this.woodTex = makeTex(1024, 256, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+        const streak = (n, len, wid, al) => { for (let i = 0; i < n; i++) { const y = rnd() * h, x = rnd() * w, l = len * (.3 + rnd()), v = rnd() < .5 ? 30 : 215, a = rnd() * 6; g.strokeStyle = `rgba(${v},${v},${v},${al * (.3 + rnd())})`; g.lineWidth = wid * (.4 + rnd()); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + l * .33, y + a - 3, x + l * .66, y + rnd() * 6 - 3, x + l, y + rnd() * 8 - 4); g.stroke(); } };
+        streak(180, 500, 10, .16); streak(900, 260, 2, .3); streak(3000, 40, 1, .4);
+        for (let i = 0; i < 7000; i++) { g.fillStyle = `rgba(15,15,15,${.25 + rnd() * .5})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 9, 1); } });
+      // shaders
+      const VS = `#version 300 es
+layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 u;uniform mat4 VP,SV;out vec3 P,N;out vec2 U;out vec4 S;
+void main(){P=p;N=n;U=u;S=SV*vec4(p,1);gl_Position=VP*vec4(p,1);}`;
+      const FS = `#version 300 es
+precision highp float;precision highp sampler2DShadow;in vec3 P,N;in vec2 U;in vec4 S;uniform vec3 eye,col,acc,gpos;uniform int mat;uniform float glow,gamt;uniform sampler2DShadow sm;uniform sampler2D wood;out vec4 o;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float box(vec3 r,vec3 d,float k){return pow(max(dot(r,normalize(d)),0.),k);}
+vec3 env(vec3 r,float rough){float a=smoothstep(-.4,.9,r.y);vec3 c=mix(vec3(.035,.022,.015),vec3(.30,.32,.38),a);
+ float k=mix(60.,5.,rough);c+=vec3(3.2,2.85,2.4)*box(r,vec3(-.45,.75,-.4),k);c+=vec3(.8,1.05,1.5)*box(r,vec3(.7,.35,.6),k*.6);c+=vec3(1.6,1.1,.7)*box(r,vec3(-.8,.2,.55),k);
+ c+=vec3(1.1,1.05,1.0)*smoothstep(.09,0.,abs(r.y-.32+.08*sin(r.x*5.)))*(1.-rough);c*=1.-.6*smoothstep(.12,0.,abs(r.y-.08));return c;}
+float D(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.14159*d*d+1e-5);}
+const vec2 PD[8]=vec2[](vec2(-.94,-.4),vec2(.95,-.77),vec2(-.09,-.93),vec2(.34,.29),vec2(-.92,.46),vec2(-.82,-.88),vec2(-.38,.28),vec2(.97,.76));
+void main(){vec3 n=normalize(N),v=normalize(eye-P);if(dot(n,v)<0.)n=-n;vec3 base=col;float rough=.45,metal=0.,spec=.04,ao=1.,coat=0.;
+ if(mat==1){vec2 uv=vec2(P.x/26.,(P.z+P.y*.7)/6.5);float g=texture(wood,uv).r,g2=texture(wood,uv*vec2(2.3,1.7)+.31).r;
+  float gx=texture(wood,uv+vec2(0,.004)).r;float t=g*.7+g2*.3;base=col*(.25+1.5*t)+vec3(.012,.004,0.)*smoothstep(.55,.8,g2);
+  n=normalize(n+vec3(0.,0.,(g-gx)*.5));rough=.68-.15*t;spec=.012;}
+ if(mat==0){base=col*(.9+.16*nz(P.xz*9.)+.08*nz(P.xz*40.));rough=.2;coat=.25;}
+ if(mat==2){metal=1.;rough=.14+.2*nz(P.xz*vec2(3.,30.));base*=.9+.15*nz(vec2(P.x*60.,P.z*4.));}
+ if(mat==3){metal=1.;rough=.27;float w=sin(P.x*105.+atan(n.z,n.y)*1.);base*=.62+.5*w*.8;n=normalize(n+vec3(.45*w,0,0));}
+ if(mat==1&&P.y>-.2&&P.x>-.1&&P.x<19.){float d=99.;for(int i=0;i<20;i++){float fx=36.*(1.-pow(2.,-float(i)/12.));d=min(d,abs(P.x-fx)-(i==0?0.:.07));}ao*=.45+.55*smoothstep(0.,.28,d);
+  float hw=1.62+.030*P.x;ao*=1.-.45*smoothstep(hw-.3,hw,abs(P.z));}
+ vec3 sc=S.xyz/S.w*.5+.5;float sh=0.,rot=h(gl_FragCoord.xy)*6.283;mat2 R=mat2(cos(rot),sin(rot),-sin(rot),cos(rot));
+ for(int i=0;i<8;i++)sh+=texture(sm,vec3(sc.xy+R*PD[i]*.0026,sc.z-.0017));sh/=8.;
+ float nv=max(dot(n,v),.001);vec3 F0=mix(vec3(spec),base,metal);vec3 F=F0+(1.-F0)*pow(1.-nv,5.)*(metal>0.?1.:.4);
+ vec3 c=base*(1.-metal)*mix(vec3(.13,.09,.07),vec3(.30,.34,.44),n.y*.5+.5)*ao;
+ vec3 LD[3]=vec3[](normalize(vec3(-.35,.85,-.4)),normalize(vec3(.75,.35,.55)),normalize(vec3(-.8,.3,.5)));
+ vec3 LC[3]=vec3[](vec3(2.7,2.4,2.0),vec3(.45,.72,1.25),vec3(.75,.45,.25));
+ for(int i=0;i<3;i++){float nl=max(dot(n,LD[i]),0.);vec3 hv=normalize(LD[i]+v);float s_=i==0?sh:mix(.6,1.,sh);
+  c+=(base*(1.-metal)+F*min(D(max(dot(n,hv),0.),max(rough*rough,.03))*.55,9.))*LC[i]*nl*s_*ao;}
+ c+=F*env(reflect(-v,n),rough)*(metal>0.?1.1:.5*(1.-rough))*mix(.55,1.,sh)*mix(1.,ao,.6);
+ c+=coat*pow(1.-nv,3.)*env(reflect(-v,n),.05);
+ vec3 tl=gpos+vec3(0,.7,0)-P;float dl=length(tl);c+=acc*gamt*(base*3.+F*.8)*max(dot(n,tl/dl),.1)/(1.+dl*dl*.9);
+ c+=glow*(acc*1.7+vec3(.6));
+ c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
+ o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1);}`;
+      const PVS = `#version 300 es
+out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0,1);}`;
+      const PFS = `#version 300 es
+precision highp float;in vec2 uv;uniform sampler2D ct,dt;uniform vec2 res;uniform float fd;out vec4 o;
+float lin(float d){return 240./(121.-(d*2.-1.)*119.);}
+float coc(vec2 p){float d=texture(dt,p).r;return d>.9999?0.:clamp((abs(lin(d)-fd)-2.2)*.75,0.,6.5);}
+void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
+ for(int i=1;i<20;i++){float a=float(i)*2.39996,k=sqrt(float(i)/20.);vec2 q=uv+vec2(cos(a),sin(a))*k*max(r,1.)/res;
+  float ww=smoothstep(0.,1.,max(r,coc(q))-.2);s+=texture(ct,q)*ww;w+=ww;}
+ o=s/w;}`;
+      const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); return p; };
+      this.main = prog(VS, FS); this.depth = prog(VS, `#version 300 es\nprecision highp float;void main(){}`); this.post = prog(PVS, PFS);
+      const SM = 1024; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
+      for (const [k, v] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['COMPARE_MODE', gl.COMPARE_REF_TO_TEXTURE], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v);
+      this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.tex, 0);
+      this.SM = SM;
+    }
+    allocTargets() {
+      const gl = this.gl, W = this.gl3.width, H = this.gl3.height;
+      if (!this.msF) { this.msF = gl.createFramebuffer(); this.rsF = gl.createFramebuffer(); }
+      const rb = (fmt, att) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, fmt, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, att, gl.RENDERBUFFER, r); };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.msF); rb(gl.RGBA8, gl.COLOR_ATTACHMENT0); rb(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
+      const rt = (int, att, filter) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, int, W, H); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_2D, t, 0); return t; };
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.rsF); this.colT = rt(gl.RGBA8, gl.COLOR_ATTACHMENT0, gl.LINEAR); this.depT = rt(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT, gl.NEAREST);
+    }
+    /* câmera do modelo: abertura violão deitado → inclina/foca no braço;
+       tocando, acompanha e aproxima nas notas (zoom nas casas altas) */
+    camera(focus, u, drift) {
+      const lerp = (a, b, k) => a + (b - a) * k, lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+      const t = lerp3([13 + drift * .6, 0, 0], [focus, 0, 0], u);
+      const dir = nrm(lerp3([-.55 + drift * .05, .62, -.62], [.34, 1, .62], u)), dist = lerp(70 - drift * 2, 35, u);
+      let eye = add(t, mul(dir, dist));
+      const fwd = nrm(sub(t, eye)), ref = Math.abs(fwd[2]) > .95 ? [1, 0, 0] : [0, 0, -1], r0 = nrm(cross(fwd, ref)), u0 = cross(r0, fwd);
+      const ang = Math.atan2(dot([1, 0, 0], u0), dot([1, 0, 0], r0)), want = lerp(-118 + drift * 3, -53, u) * Math.PI / 180, roll = ang - want;
+      const up = add(mul(u0, Math.cos(roll)), mul(r0, -Math.sin(roll))), right = cross(fwd, up);
+      const tt = add(t, add(mul(up, lerp(1, 5.5, u)), mul(right, lerp(0, -.7, u))));
+      this.EYE = add(tt, sub(eye, t)); this.FDIST = Math.hypot(...sub(t, eye)) - lerp(1.5, 0, u);
+      this.VP = mmul(persp(34 * Math.PI / 180, this.W / this.H, 1, 140), look(this.EYE, tt, up));
+    }
+    project(p) { const VP = this.VP, v = [0, 1, 2, 3].map(i => VP[i] * p[0] + VP[4 + i] * p[1] + VP[8 + i] * p[2] + VP[12 + i]); return [(v[0] / v[3] * .5 + .5) * this.W, (.5 - v[1] / v[3] * .5) * this.H, v[3]]; }
+    render3d(focus, glow, u, drift, gp, gamt) {
+      const gl = this.gl, W = this.W, H = this.H, U = (p, n) => gl.getUniformLocation(p, n);
+      this.camera(focus, u, drift); const c = 2 + (focus - 1 - 2) * u;
+      const SV = mmul(ortho(16, 1, 70), look(add([c, 0, 0], mul(nrm([-.35, .85, -.4]), 32)), [c, 0, 0], [1, 0, 0]));
+      gl.enable(gl.DEPTH_TEST);
+      for (const [p, f, w, h] of [[this.depth, this.fb, this.SM, this.SM], [this.main, this.msF, W, H]]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, w, h); gl.useProgram(p); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.uniformMatrix4fv(U(p, 'VP'), false, p === this.depth ? SV : this.VP); gl.uniformMatrix4fv(U(p, 'SV'), false, SV);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p === this.main ? this.tex : null);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p === this.main ? this.woodTex : null);
+        if (p === this.main) { gl.uniform1i(U(p, 'sm'), 0); gl.uniform1i(U(p, 'wood'), 1); gl.uniform3fv(U(p, 'eye'), this.EYE); gl.uniform3fv(U(p, 'acc'), ACCV); gl.uniform3fv(U(p, 'gpos'), gp); gl.uniform1f(U(p, 'gamt'), gamt); }
+        for (const m of this.meshes) { if (p === this.main) { gl.uniform3fv(U(p, 'col'), m.col); gl.uniform1i(U(p, 'mat'), m.mat); gl.uniform1f(U(p, 'glow'), m.str === undefined ? 0 : glow[m.str]); } gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msF); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.rsF); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.useProgram(this.post); gl.bindVertexArray(null);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.colT); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.depT);
+      gl.uniform1i(U(this.post, 'ct'), 0); gl.uniform1i(U(this.post, 'dt'), 1); gl.uniform2f(U(this.post, 'res'), W, H); gl.uniform1f(U(this.post, 'fd'), this.FDIST); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+    focusAt(now) {
+      // foco suave nas próximas notas do solo (câmera acompanha/aproxima, igual ao modelo)
+      let s = 0, w = 0;
+      for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -2 || d > 4) continue; const k = Math.exp(-Math.pow((d - .6) / 1.7, 2)); s += k * fx(this.absFret(n)); w += k; }
+      return clamp(w > 1e-4 ? s / w : fx(3), fx(2), fx(12)) * .95 - .6;
+    }
+    update(now, dt, spb) {
+      this.spb = spb || 1; this.now = now; this.resize();
+      const x2 = this.x, W = this.W, H = this.H;
+      const intro = this.introElapsed();
+      const m = clamp((intro - .9) / 1.55, 0, 1), u = intro > 3 ? 1 : (m < .5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2);
+      const drift = clamp(intro / 1.2, 0, 1);
+      // nota atual / próxima: SÓ solo anima (acordes = segundo violão invisível)
+      let i = -1; while (i + 1 < this.mel.length && this.mel[i + 1].t <= now + 1e-6) i++;
+      const n = this.mel[i], nx = this.mel[i + 1];
+      const glow = [0, 0, 0, 0, 0, 0]; let en = 0, age = 0;
+      if (n) { age = (now - n.t) * this.spb; en = age < Math.max(n.hold, .3) * this.spb + .25 ? Math.exp(-age * .9) : 0; glow[n.s] = .75 * en; }
+      this.render3d(this.focusAt(now), glow, u, drift, n ? this.notePos(n) : [0, 0, 0], n ? en * u : 0);
+      // fundo do modelo + violão 3D composto no canvas visível (gravação captura daqui)
+      const bg = x2.createRadialGradient(W * .72, H * .42, 40, W * .5, H * .5, H * .75);
+      bg.addColorStop(0, '#4d5262'); bg.addColorStop(.45, '#2b2e37'); bg.addColorStop(1, '#121319');
+      x2.fillStyle = bg; x2.fillRect(0, 0, W, H);
+      const wash = x2.createRadialGradient(0, H * .9, 20, 0, H * .9, W * .9);
+      wash.addColorStop(0, `rgba(${RGB},.16)`); wash.addColorStop(1, 'rgba(0,0,0,0)'); x2.fillStyle = wash; x2.fillRect(0, 0, W, H);
+      let q = 11; const r2 = () => (q = (q * 16807) % 2147483647) / 2147483647;
+      for (let k = 0; k < 12; k++) { const bx = r2() * W, by = H * .3 + r2() * H * .68, br = (14 + r2() * 46) * W / 720, c = k % 3 ? RGB : '255,190,120';
+        const g2 = x2.createRadialGradient(bx, by, br * .55, bx, by, br); g2.addColorStop(0, `rgba(${c},${.035 + r2() * .04})`); g2.addColorStop(1, `rgba(${c},0)`); x2.fillStyle = g2; x2.fillRect(bx - br - 10, by - br, br * 2 + 20, br * 2); }
+      x2.save(); x2.shadowColor = 'rgba(0,0,0,.65)'; x2.shadowBlur = 40; x2.shadowOffsetX = -24 + W * 2; x2.shadowOffsetY = 34; x2.drawImage(this.gl3, -W * 2, 0); x2.restore();
+      x2.drawImage(this.gl3, 0, 0);
+      const S = W / 720;
+      const txt = (s, px, py, size, color, weight = 600, align = 'center') => { x2.font = `${weight} ${size * S}px system-ui,sans-serif`; x2.fillStyle = color; x2.textAlign = align; x2.textBaseline = 'middle'; x2.fillText(s, px, py); };
+      x2.save(); x2.globalCompositeOperation = 'lighter';
+      if (en > .02 && u > .98 && n) {
+        x2.shadowColor = ACC; x2.shadowBlur = 22 * S; x2.strokeStyle = `rgba(${RGB},${.55 * en})`; x2.lineWidth = 5 * S; x2.beginPath();
+        const x0 = Math.max(0, this.notePos(n)[0]);
+        for (let k = 0; k <= 12; k++) { const xx = x0 + (XEND - x0) * k / 12, p = this.project([xx, .3, strZ(n.s, xx)]); k ? x2.lineTo(p[0], p[1]) : x2.moveTo(p[0], p[1]); } x2.stroke();
+        const p = this.project(this.notePos(n)), g = x2.createRadialGradient(p[0], p[1], 4, p[0], p[1], 85 * S);
+        g.addColorStop(0, `rgba(${RGB},${.6 * en})`); g.addColorStop(1, `rgba(${RGB},0)`); x2.fillStyle = g; x2.fillRect(p[0] - 90 * S, p[1] - 90 * S, 180 * S, 180 * S);
+        const rp = (age * 1.6) % 1; if (age < .62) { x2.strokeStyle = `rgba(${LIGHT},${1 - age / .62})`; x2.lineWidth = 3 * S; x2.beginPath(); x2.ellipse(p[0], p[1], (24 + rp * 42) * S, (24 + rp * 42) * .7 * S, -.15, 0, 7); x2.stroke(); }
+      }
+      x2.restore();
+      // números das casas
+      x2.save(); x2.globalAlpha = clamp((u - .8) * 5, 0, 1);
+      for (let k = 1; k <= 14; k++) { const xx = (fx(k - 1) + fx(k)) / 2, p = this.project([xx, 0, -neckHW(xx) - .85]); const on = n && this.absFret(n) === k && en > .1; txt(k, p[0], p[1], on ? 40 : 31, on ? ACC : 'rgba(255,255,255,.55)', 700); }
+      x2.restore();
+      // digitações: atual destacada + próximas
+      const seen = new Set(), list = [];
+      if (n && en > .05) { list.push([n, true]); seen.add(n.s + '_' + n.f); }
+      for (let k = i + 1; k < this.mel.length && (this.mel[k].t - now) * this.spb < 4.5; k++) { const mm = this.mel[k], key = mm.s + '_' + mm.f; if (!seen.has(key)) { seen.add(key); list.push([mm, false, (mm.t - now) * this.spb]); } }
+      for (const [mm, on, d] of list.reverse()) {
+        const p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
+        x2.globalAlpha = (on ? 1 : clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1);
+        x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7); x2.fillStyle = on ? ACC : '#10131a'; x2.fill(); x2.lineWidth = 2.5 * S; x2.strokeStyle = '#fff'; x2.stroke();
+        x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0); txt(mm.f, 0, 0, 22 * s / S, on ? '#0c1402' : '#fff', 800); x2.restore(); x2.globalAlpha = 1;
+      }
+      // bolinha de pingue-pongue: salta da nota anterior e pousa quando o som toca
+      if (nx && u > .98) {
+        const a = n || nx, durB = clamp((nx.t - (n ? n.t : nx.t - .5 / this.spb)) * this.spb, .2, .55);
+        const uu = clamp(((now - nx.t) * this.spb + durB) / durB, 0, 1);
+        if (uu > 0 && uu < 1) {
+          const A = this.notePos(a), Bp = this.notePos(nx);
+          const pt = v => { const e = ease(v); const p = add(mul(A, 1 - e), mul(Bp, e)); p[1] += Math.sin(Math.PI * v) * (1.6 + Math.hypot(...sub(Bp, A)) * .18); return this.project(p); };
+          const tail = Math.max(0, uu - .4);
+          x2.save(); x2.shadowColor = `rgb(${LIGHT})`; x2.shadowBlur = 12 * S; x2.lineCap = 'round';
+          for (let k = 0; k < 24; k++) { const p = pt(tail + (uu - tail) * k / 24), qq = pt(tail + (uu - tail) * (k + 1) / 24); x2.strokeStyle = '#fff'; x2.lineWidth = (1.5 + 10 * k / 24) * S; x2.beginPath(); x2.moveTo(p[0], p[1]); x2.lineTo(qq[0], qq[1]); x2.stroke(); }
+          const hp = pt(uu); x2.fillStyle = '#fff'; x2.beginPath(); x2.arc(hp[0], hp[1], 9 * S, 0, 7); x2.fill(); x2.restore();
+        }
+      }
+      const v = x2.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .68);
+      v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); x2.fillStyle = v; x2.fillRect(0, 0, W, H);
+      // capa da abertura: título sobre o violão deitado
+      const coverA = clamp((2.4 - intro) / .7, 0, 1);
+      if (this.introT0 && coverA > 0 && this.introTitle) {
+        x2.save(); x2.globalAlpha = coverA;
+        const g = x2.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(6,8,14,.55)'); g.addColorStop(.5, 'rgba(6,8,14,.72)'); g.addColorStop(1, 'rgba(6,8,14,.45)');
+        x2.fillStyle = g; x2.fillRect(0, 0, W, H);
+        let size = 92, lines; const words = this.introTitle.split(/\s+/);
+        for (; size > 34; size -= 4) { x2.font = `800 ${size * S}px system-ui,sans-serif`; lines = [''];
+          for (const w of words) { const c = (lines[lines.length - 1] + ' ' + w).trim(); if (x2.measureText(c).width <= W * .86 || !lines[lines.length - 1]) lines[lines.length - 1] = c; else lines.push(w); }
+          if (lines.length <= 4) break; }
+        const lh = size * 1.08 * S, y0 = H * .46 - (lines.length - 1) * lh / 2;
+        x2.shadowColor = 'rgba(0,0,0,.7)'; x2.shadowBlur = 26 * S; x2.shadowOffsetY = 8 * S;
+        lines.forEach((l, k) => txt(l, W / 2, y0 + k * lh, size, '#fff', 800)); x2.shadowOffsetY = 0;
+        x2.shadowColor = ACC; x2.shadowBlur = 18 * S; x2.fillStyle = ACC; x2.fillRect(W / 2 - 70 * S, y0 + (lines.length - 1) * lh + lh * .72, 140 * S, 6 * S); x2.shadowBlur = 0;
+        try { x2.letterSpacing = '6px'; } catch (e) { }
+        txt('SOLO NO VIOLÃO', W / 2, y0 - lh * .95, 22, ACC, 700);
+        try { x2.letterSpacing = '0px'; } catch (e) { }
+        if (this.introSub) txt(this.introSub, W / 2, y0 + (lines.length - 1) * lh + lh * .72 + 52 * S, 24, ACC, 600);
+        x2.restore();
+      }
+      // marca d'água
+      x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;
+      x2.fillStyle = ACC; x2.beginPath(); x2.arc(30 * S, H - 34 * S, 6 * S, 0, 7); x2.fill();
+      txt('@digitahinos', 46 * S, H - 33 * S, 28, '#fff', 700, 'left'); x2.restore();
+    }
+    draw() { /* compatibilidade: update() já desenha */ }
+  }
+  // usa o 3D quando há WebGL2; senão mantém o desenho 2D anterior
+  try {
+    const probe = G.document.createElement('canvas');
+    if (probe.getContext('webgl2')) { DH.Fretboard2D = DH.Fretboard; DH.Fretboard = Guitar3D; DH.guitar3d = true; }
+  } catch (e) { console.warn('Violão 3D indisponível, usando 2D:', e); }
+})(typeof window !== 'undefined' ? window : globalThis);

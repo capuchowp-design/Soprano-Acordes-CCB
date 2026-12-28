@@ -1,4 +1,4 @@
-:root{--bg:#000;--panel:#111;--panel2:#1c1c1c;--ink:#fff;--muted:#cfcfcf;--gold:#ff8c1a;--line:#3a3a3a;--paper:#f4ecd8;--sink:#1d1912}
+:root{--acc:#a6f01e;--bg:#000;--panel:#111;--panel2:#1c1c1c;--ink:#fff;--muted:#cfcfcf;--gold:#ff8c1a;--line:#3a3a3a;--paper:#f4ecd8;--sink:#1d1912}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
 button,select,input{font:inherit}button{background:var(--panel2);border:1px solid var(--line);color:var(--ink);padding:9px 12px;border-radius:10px;cursor:pointer}button:hover,button.active{border-color:var(--gold);color:#f7dca7}button:disabled{opacity:.4;cursor:not-allowed}
 .top{display:flex;align-items:center;gap:9px;padding:12px max(12px,calc((100vw - 1180px)/2));border-bottom:1px solid var(--line);position:sticky;top:0;background:#10100ef2;z-index:5;flex-wrap:wrap}.brand{font-weight:800;letter-spacing:.3px;color:var(--gold);margin-right:auto}
@@ -59,20 +59,20 @@ body.reel .wrap{max-width:560px;padding:0;margin:auto}
 .reelHead{display:flex;gap:14px;align-items:flex-start;padding:14px 16px 6px;background:#000}
 .reelWords{line-height:.95;flex:none}
 .rwSolo{font:900 clamp(30px,9vw,44px)/.95 system-ui,sans-serif;letter-spacing:1px;color:#fff}
-.rwChords{font:900 clamp(17px,5vw,24px)/1.1 system-ui,sans-serif;letter-spacing:3px;color:#ff8c1a}
+.rwChords{font:900 clamp(17px,5vw,24px)/1.1 system-ui,sans-serif;letter-spacing:3px;color:var(--acc)}
 .reelTitle{min-width:0;flex:1;text-align:right}
 .reelTitle .hymn-title{font-size:clamp(19px,5.4vw,27px);font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .reelTitle .muted{font-size:13px;color:#cfcfcf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.reelBrand{font-size:12px;font-weight:700;color:#ff8c1a;margin-top:2px}
+.reelBrand{font-size:12px;font-weight:700;color:var(--acc);margin-top:2px}
 .reelStage .neck{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:#000;display:flex;flex-direction:column}
 .reelStage #tabStrip{flex:0 0 27%;width:100%;background:#000;border:0;border-bottom:1px solid #2a2a2a}
 .reelStage #fretboard{flex:1 1 auto;min-height:0;width:100%}
 .reelControls{display:flex;align-items:center;gap:7px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));background:#000;flex-wrap:wrap}
 .reelControls button{background:#161616;border:1px solid #333;color:#fff;border-radius:999px;padding:9px 13px;font-weight:700}
-.reelControls #playBtn{background:#ff8c1a;border-color:#ff8c1a;color:#000;font-size:18px;padding:9px 18px}
+.reelControls #playBtn{background:var(--acc);border-color:var(--acc);color:#000;font-size:18px;padding:9px 18px}
 .reelControls #recordBtn{color:#ff8a8d}
 .reelControls .progress-wrap{flex:1 1 90px;min-width:70px}
-.reelControls .progress{width:100%;accent-color:#ff8c1a}
+.reelControls .progress{width:100%;accent-color:var(--acc)}
 .reelControls .time{font-size:12px;color:#cfcfcf}
 body.reel .status{padding:4px 14px;margin:0;background:#000}
 body.reel .toolbar.discreet,body.reel .options,body.reel .chordbar,body.reel .layout{margin:8px;border-radius:12px}
@@ -89,14 +89,14 @@ body.reel .toolbar.discreet{opacity:.92}
 .reelControls .time{display:none}.reelControls #playBtn{padding:8px 15px}}
 
 /* ===== v1.2: cartão do topo igual aos prints ===== */
-.reelStage{background:radial-gradient(120% 90% at 70% 30%,#2a241d 0%,#171310 45%,#000 100%)}
-.topCard{margin:38px 34px 4px;border:1.5px solid rgba(255,140,26,.75);border-radius:18px;padding:12px 16px 6px;background:#171410;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.reelStage{background:radial-gradient(120% 90% at 70% 30%,#2b2e37 0%,#171a23 45%,#000 100%)}
+.topCard{margin:30px 26px 2px;border:1.5px solid var(--acc);border-radius:18px;padding:12px 16px 6px;background:rgba(20,23,30,.95);box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .cardWords{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.cwSolo,.cwChords{color:#ff8c1a;font-weight:800;font-size:14px;letter-spacing:2px;white-space:nowrap}
+.cwSolo,.cwChords{color:var(--acc);font-weight:800;font-size:14px;letter-spacing:2px;white-space:nowrap}
 .cwBrand{color:#e8e2d8;font-size:14px;font-weight:600;white-space:nowrap}
 .cardTitleRow{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:8px}
 .cardTitleRow .hymn-title{color:#fff;font-size:clamp(19px,5.2vw,26px);font-weight:750;line-height:1.12;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.curChord{color:#ff8c1a;font-size:clamp(30px,8vw,42px);font-weight:900;line-height:1;flex:none}
+.curChord{color:var(--acc);font-size:clamp(30px,8vw,42px);font-weight:900;line-height:1;flex:none}
 .topCard #tabStrip{display:block;width:100%;height:clamp(112px,30vw,156px);background:transparent;border:0;margin-top:2px}
 .cardMeta{font-size:11.5px;color:#9b9284;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:14px}
 .reelStage .neck{background:transparent}

@@ -74,7 +74,7 @@
       const arr = DH.arrange.build(st.sc, st.lines, st.har, o); st.arr = arr; st.opts = o;
       const single = ['S', 'A', 'T', 'B'].includes(o.mode); if (single) { arr.chords = []; arr.shapes = []; }
       updateBadges(arr, o); drawScoreAndChords(); fb.setNotes(arr.notes, { type: $('#guitar').value, capo: arr.capo, mode: o.mode });
-      player.mode = o.mode; if (o.mode !== 'full' && DH.setRhSolo) DH.setRhSolo(-1); player.setType($('#guitar').value); player.build(st.sc, arr.notes, st.order, st.sc.tempo, Number($('#speed').value) / 100);
+      player.mode = o.mode; if (o.mode !== 'full' && DH.setVoiceSolo) DH.setVoiceSolo(null); player.setType($('#guitar').value); player.build(st.sc, arr.notes, st.order, st.sc.tempo, Number($('#speed').value) / 100);
       fb.resize(); frame(true); // tela do vídeo aparece já, enquanto o som prepara
       status('Preparando o som do violão…'); await player.prepare(arr.notes, p => status('Preparando o som do violão… ' + Math.round(p * 100) + '%')); status(info(arr, o));
       const beat = keepT ? player.entries.find(e => st.sc.measures[e.mi].start + st.sc.measures[e.mi].len > keepT) : null; player.seek(beat ? beat.tl0 + (keepT - st.sc.measures[beat.mi].start) : 0);
@@ -121,7 +121,7 @@
     player.play(); $('#playBtn').textContent = 'Ⅱ'; setFsPlay('Ⅱ'); loop(); }
   function pause() { document.getElementById('guitarStage').classList.remove('introOn'); if (introTimer) { clearTimeout(introTimer); introTimer = 0; cancelAnimationFrame(introRaf); st.introDone = false; fb.introT0 = 0; }
     if (player.playing) player.pause(); $('#playBtn').textContent = '▶'; setFsPlay('▶'); cancelAnimationFrame(st.raf); }
-  player.onEnd = () => { $('#playBtn').textContent = '▶'; setFsPlay('▶'); frame(true); if (rec && !rec.ending) { rec.ending = true; rec.tail = setTimeout(() => stopRec(false), 1500); } };
+  player.onEnd = () => { $('#playBtn').textContent = '▶'; setFsPlay('▶'); frame(true); if (rec && !rec.ending) { rec.ending = true; rec.tail = setTimeout(() => stopRec(false), 600); } }; // só o rabo do som, sem pausa morta no fim do vídeo
   function loop() { cancelAnimationFrame(st.raf); const t = performance.now(); const dt = Math.min(.1, (t - st.lastFrame) / 1000 || .016); st.lastFrame = t; frame(false, dt); if (player.playing) st.raf = requestAnimationFrame(loop); }
   function frame(force, dt) {
     if (!st.arr) return; const beat = player.nowBeat(); player.beat = beat; const tw = player.writtenT(beat); // animação pelo relógio do áudio, sem atraso do timer
@@ -147,7 +147,7 @@
     if (!st.arr || !st.arr.chords || !st.arr.chords.length) return '';
     if (st.chordTlFor !== st.arr) { st.chordTlFor = st.arr; st.chordTl = [];
       for (const e of player.entries) for (const c of st.arr.chords) if (c.m === e.mi)
-        st.chordTl.push({ tl: e.tl0 + (c.t - st.sc.measures[e.mi].start), name: c.sound || c.name });
+        st.chordTl.push({ tl: player.tlOf(e, c.t - st.sc.measures[e.mi].start), name: c.sound || c.name });
       st.chordTl.sort((a, b) => a.tl - b.tl); }
     const beat = player.beat, tl = st.chordTl; let lo = -1, hi = tl.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (tl[mid].tl <= beat + 1e-6) lo = mid; else hi = mid - 1; }
@@ -165,7 +165,7 @@
       for (const [k, list] of byT) {
         const t = parseFloat(k); if (t < m.start - 1e-6 || t >= m.start + m.len - 1e-6) continue;
         const ly = list.find(x => x.verse === e.verse) || (e.verse !== 1 ? list.find(x => x.verse === 1) : null);
-        if (ly) out.push({ tl: e.tl0 + (t - m.start), text: ly.text, syl: ly.syl });
+        if (ly) out.push({ tl: player.tlOf(e, t - m.start), text: ly.text, syl: ly.syl });
       }
     }
     out.sort((a, b) => a.tl - b.tl);
@@ -263,7 +263,7 @@
       const px = tx(ev.tl), py = sy(ev.n.s); if (px < X - 30 * S || px > X + w + 30 * S) continue;
       const key = ev.n.role + ':' + ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
       const cur = fsMode ? Math.abs(ev.tl - beat) < .26 : isBass ? ev === curBassEv : ev === curEv, past = ev.tl < beat - 1e-6;
-      const fDim = fsMode && DH.rhDim ? DH.rhDim(rhOf(ev.n)) : 1; // dedo não destacado: transparente
+      const fDim = fsMode && DH.voiceDim ? DH.voiceDim(ev.n) : 1; // voz não destacada: transparente
       const prevDim = fsMode && !cur && !past ? .42 : 1; // prévia/próxima: discreta; tocando: destaque
       g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1) * fDim * prevDim;
       if (cur) { g.strokeStyle = fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
@@ -288,15 +288,15 @@
   fb.draw = (function (orig) { return function (n) { if ($('#leftHand').value === 'off') { const keep = this.fing.map(f => f.a); this.fing.forEach(f => f.a = 0); orig.call(this, n); this.fing.forEach((f, i) => f.a = keep[i]); } else orig.call(this, n); }; })(fb.draw);
 
   /* ---------- eventos de UI ---------- */
-  $('#fretboard').addEventListener('click', ev => { // legenda p/i/m/a clicável (fingerstyle)
-    if (!st.opts || st.opts.mode !== 'full' || !fb.legendHit || !DH.setRhSolo) return;
+  $('#fretboard').addEventListener('click', ev => { // seletor de voz do fingerstyle (abaixo da legenda de cores)
+    if (!st.opts || st.opts.mode !== 'full' || !fb.voiceHit || !DH.setVoiceSolo) return;
     const cv = $('#fretboard'), r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
-    const k = fb.legendHit((ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height);
-    if (k < 0) return;
-    const now = DH.setRhSolo(DH.getRhSolo() === k ? -1 : k); // de novo no mesmo dedo: volta todos
-    const f = (DH.RH_FINGERS || [])[k];
-    status(now >= 0 ? 'Destacando só o ' + f.label + ' (' + f.name + '): os demais dedos ficam transparentes e com som mais baixo. Toque de novo para voltar todos.'
-                    : 'Todos os dedos destacados de novo (p i m a).');
+    const k = fb.voiceHit((ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height);
+    if (!k) return;
+    const now = DH.setVoiceSolo(DH.getVoiceSolo() === k ? null : k); // de novo na mesma voz: volta todas
+    const v = (DH.VOICE_FILTERS || []).find(x => x.key === k);
+    status(now ? 'Destacando só ' + (k === 'soprano' ? 'o soprano' : k === 'bass' ? 'o baixo' : 'o acompanhamento') + ': as outras vozes ficam transparentes e com som mais baixo. Toque de novo para voltar todas.'
+               : 'Todas as vozes destacadas de novo (baixo, soprano e acompanhamento).');
     frame(true);
   });
   $('#playBtn').onclick = () => { if (player.playing) pause(); else play(); };

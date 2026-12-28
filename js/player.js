@@ -69,16 +69,32 @@
       this.sc = sc; this.spb = 60 / (tempo * speed); const M = sc.measures; const byM = M.map(() => []);
       notes.forEach(n => byM[n.m].push(n));
       this.entries = []; this.events = []; let tl = 0;
-      for (const o of order) {
+      order.forEach((o, oi) => {
         const mi = typeof o === 'object' ? o.mi : o, verse = (typeof o === 'object' && o.verse) || 1;
-        const m = M[mi]; const extra = m.fermata ? 1.2 : 0; this.entries.push({ mi, verse, tl0: tl, tl1: tl + m.len + extra });
-        byM[mi].forEach(n => this.events.push({ tl: tl + (n.t - m.start), n, verse }));
+        const m = M[mi];
+        /* Fermata: a pausa é NA nota com fermata, não no fim do compasso.
+           Antes o extra ia depois do compasso inteiro: no hino 458 a fermata
+           do compasso 14 ("a-ma") empurrava o próximo compasso e abria uma
+           pausa inexistente depois da nota de passagem ("Em"), antes de
+           "Cristo". Agora só as notas depois da fermata deslocam. E fermata
+           no último compasso não estica o fim do hino. */
+        let fermataAt = null;
+        if (m.fermata) for (const n of byM[mi]) if (n.fm) fermataAt = Math.max(fermataAt || 0, (n.t - m.start) + n.d);
+        if (fermataAt === null && m.fermata) fermataAt = m.len;
+        const extra = (m.fermata && oi < order.length - 1) ? 1.2 : 0;
+        const entry = { mi, verse, tl0: tl, tl1: tl + m.len + extra, fermataAt, extra };
+        this.entries.push(entry);
+        byM[mi].forEach(n => this.events.push({ tl: this.tlOf(entry, n.t - m.start), n, verse }));
         tl += m.len + extra;
-      }
+      });
       this.total = tl; this.events.sort((a, b) => a.tl - b.tl || b.n.p - a.n.p);
       this.ni = 0;
     }
-    writtenT(tl) { const E = this.entries; let lo = 0, hi = E.length - 1; if (!E.length) return 0; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (E[mid].tl0 <= tl + 1e-9) lo = mid; else hi = mid - 1; } const e = E[lo]; const m = this.sc.measures[e.mi]; return m.start + Math.min(Math.max(0, tl - e.tl0), m.len - 1e-6); }
+    /** tempo escrito (offset no compasso) -> tempo de execução, com a fermata no lugar certo */
+    tlOf(entry, off) { return entry.tl0 + off + (entry.extra && entry.fermataAt !== null && off >= entry.fermataAt - 1e-6 ? entry.extra : 0); }
+    writtenT(tl) { const E = this.entries; let lo = 0, hi = E.length - 1; if (!E.length) return 0; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (E[mid].tl0 <= tl + 1e-9) lo = mid; else hi = mid - 1; } const e = E[lo]; const m = this.sc.measures[e.mi]; let off = Math.max(0, tl - e.tl0);
+      if (e.extra && e.fermataAt !== null && off > e.fermataAt) off = off < e.fermataAt + e.extra ? e.fermataAt : off - e.extra; // durante a fermata, o cursor fica na nota
+      return m.start + Math.min(off, m.len - 1e-6); }
     beatForMeasure(mi) { const e = this.entries.find(x => x.mi === mi); return e ? e.tl0 : 0; }
     nowBeat() { return this.playing && this.ctx ? Math.max(0, this.startBeat + (this.ctx.currentTime - this.t0) / this.spb) : this.beat; }
     seek(beat) { this.beat = Math.max(0, Math.min(this.total, beat)); this.ni = this.events.findIndex(e => e.tl >= this.beat - 1e-6); if (this.ni < 0) this.ni = this.events.length; if (this.playing) { this.startBeat = this.beat; this.t0 = this.ctx.currentTime + .05; this.stopVoices(); } }
@@ -93,16 +109,18 @@
         let when = this.t0 + (e.tl - this.startBeat) * this.spb; if (when < ctx.currentTime) when = ctx.currentTime + .005;
         this.pluck(e.n, when, e);
       }
-      if (nowBeat >= this.total + 1.5) { this.pause(); this.beat = this.total; if (this.onEnd) this.onEnd(); }
+      // sem pausa morta no fim (a nota final já dura o compasso inteiro)
+      if (nowBeat >= this.total + 0.35) { this.pause(); this.beat = this.total; if (this.onEnd) this.onEnd(); }
     }
     /** Agenda uma nota em qualquer contexto (ao vivo ou offline). Retorna o tempo real de início. */
     voice(ctx, out, voices, n, when, e) {
       const entry = this.cache.get(this.key(n)); if (!entry) return null;
       const lead = n.role === 'melody' || n.role === 'solo'; const rnd = Math.random;
-      // fingerstyle com dedo destacado na legenda: som dele evidente, demais mais baixo
+      // fingerstyle com voz destacada (Baixo/Soprano/Acompanhamento):
+      // som dela evidente, das outras duas mais baixo — independente do dedo
       let fingerGain = 1;
-      if (this.mode === 'full' && DH.getRhSolo && DH.getRhSolo() >= 0)
-        fingerGain = DH.rhOfNote(n) === DH.getRhSolo() ? 1.35 : 0.16;
+      if (this.mode === 'full' && DH.getVoiceSolo && DH.getVoiceSolo())
+        fingerGain = DH.voiceOfNote(n) === DH.getVoiceSolo() ? 1.35 : 0.16;
       const vel = (lead ? .95 : n.role === 'bass' ? .8 : .52) * (0.92 + rnd() * .14) * (entry.sampled ? SAMPLE_GAIN : 1) * fingerGain;
       // dedilhado: ordem polegar → dedos, com micro-atrasos
       let off = 0; if (e) { const idx = this.ev_same(e); off = idx * 0.011; } off += (rnd() - .5) * .006;

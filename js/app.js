@@ -125,8 +125,10 @@
   function loop() { cancelAnimationFrame(st.raf); const t = performance.now(); const dt = Math.min(.1, (t - st.lastFrame) / 1000 || .016); st.lastFrame = t; frame(false, dt); if (player.playing) st.raf = requestAnimationFrame(loop); }
   function frame(force, dt) {
     if (!st.arr) return; const beat = player.nowBeat(); player.beat = beat; const tw = player.writtenT(beat); // animação pelo relógio do áudio, sem atraso do timer
-    const pv = player.total ? Math.round(beat / player.total * 1000) : 0; const ck = fmt(beat * player.spb) + ' / ' + fmt(player.total * player.spb);
-    $('#progress').value = pv; $('#clock').textContent = ck; document.querySelectorAll('.fsProg').forEach(e => e.value = pv); document.querySelectorAll('.fsClock').forEach(e => e.textContent = ck);
+    const pv = player.total ? Math.round(beat / player.total * 1000) : 0;
+    if (pv !== st.pv) { st.pv = pv; const ck = fmt(beat * player.spb) + ' / ' + fmt(player.total * player.spb);
+      if (!st.domEls) st.domEls = { p: $('#progress'), c: $('#clock'), fp: [...document.querySelectorAll('.fsProg')], fc: [...document.querySelectorAll('.fsClock')] };
+      st.domEls.p.value = pv; st.domEls.c.textContent = ck; st.domEls.fp.forEach(e => e.value = pv); st.domEls.fc.forEach(e => e.textContent = ck); }
     // cursor na partitura
     const cols = st.lay.cols; let lo = 0, hi = cols.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (cols[mid].t <= tw + 1e-6) lo = mid; else hi = mid - 1; }
     const c = cols[lo]; if (c && (lo !== st.prevCol || force)) {
@@ -143,12 +145,13 @@
      esquerda acompanhando a música; o que passou some à esquerda. */
   function curChordName() {
     if (!st.arr || !st.arr.chords || !st.arr.chords.length) return '';
-    const beat = player.beat; let cur = null;
-    for (const e of player.entries) for (const c of st.arr.chords) {
-      if (c.m !== e.mi) continue; const tl = e.tl0 + (c.t - st.sc.measures[e.mi].start);
-      if (tl <= beat + 1e-6) cur = c; else if (!cur) return c.sound || c.name;
-    }
-    return cur ? (cur.sound || cur.name) : '';
+    if (st.chordTlFor !== st.arr) { st.chordTlFor = st.arr; st.chordTl = [];
+      for (const e of player.entries) for (const c of st.arr.chords) if (c.m === e.mi)
+        st.chordTl.push({ tl: e.tl0 + (c.t - st.sc.measures[e.mi].start), name: c.sound || c.name });
+      st.chordTl.sort((a, b) => a.tl - b.tl); }
+    const beat = player.beat, tl = st.chordTl; let lo = -1, hi = tl.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (tl[mid].tl <= beat + 1e-6) lo = mid; else hi = mid - 1; }
+    return lo >= 0 ? tl[lo].name : (tl[0] ? tl[0].name : '');
   }
   function drawStrip(g, x0, y0, W, H) {
     // Tablatura simples e legível: fundo liso, linhas e números brancos,
@@ -204,8 +207,8 @@
     const X = 56 * S, Y = 96 * (H / 1280), w = 608 * S, h = 322 * (H / 1280);
     const txt = (t, px, py, size, color, weight = 600, align = 'center') => { g.font = weight + ' ' + size * S + 'px "DM Sans",system-ui,sans-serif'; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, px, py); };
     g.save(); g.globalAlpha = k; g.translate(0, -(1 - k) * 60 * S);
-    g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 30 * S; g.shadowOffsetY = 12 * S;
-    g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.fillStyle = 'rgba(20,23,30,.95)'; g.fill(); g.restore();
+    g.beginPath(); g.roundRect(X, Y + 12 * S, w, h, 22 * S); g.fillStyle = 'rgba(0,0,0,.45)'; g.fill();
+    g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.fillStyle = 'rgba(20,23,30,.95)'; g.fill();
     g.strokeStyle = ACC + '88'; g.lineWidth = 1.5 * S; g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.stroke();
     g.beginPath(); g.moveTo(X, Y + 52 * S); g.lineTo(X + w, Y + 52 * S); g.stroke();
     try { g.letterSpacing = (4 * S) + 'px'; } catch (e) { }
@@ -240,7 +243,7 @@
       if (lyrOn && ly && ly.text && px - lastLyX > 54 * S) { lastLyX = px; txt(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), px, Y + 302 * S, 21, cur ? '#fff' : 'rgba(255,255,255,.85)', 600); }
     }
     g.restore();
-    g.save(); g.shadowColor = ACC; g.shadowBlur = 14 * S; g.strokeStyle = ACC; g.lineWidth = 3 * S;
+    g.save(); g.strokeStyle = ACC; g.lineWidth = 3 * S;
     g.beginPath(); g.moveTo(PH, Y + 114 * S); g.lineTo(PH, Y + h - 12 * S); g.stroke(); g.restore();
     g.restore();
     const cc = $('#curChord'); if (cc) { const nm = curChordName(); if (cc.textContent !== nm) cc.textContent = nm || '—'; }

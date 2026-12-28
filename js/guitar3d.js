@@ -45,16 +45,17 @@
       this.buildScene(); this.resize();
     }
     resize() {
-      const r = this.c.getBoundingClientRect(); const dpr = Math.min(2, G.devicePixelRatio || 1);
-      const w = Math.max(300, Math.round((r.width || 405) * dpr)), h = Math.max(300, Math.round((r.height || 560) * dpr));
-      if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; this.gl3.width = w; this.gl3.height = h; this.allocTargets(); }
+      const r = this.c.getBoundingClientRect(); const cw = r.width || 405, ch = r.height || 560;
+      const dpr = Math.min(2, G.devicePixelRatio || 1, Math.sqrt(720 * 1280 / (cw * ch))); // teto 720x1280 do modelo: sem tranco no celular
+      const w = Math.max(300, Math.round(cw * dpr)), h = Math.max(300, Math.round(ch * dpr));
+      if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; this.gl3.width = w; this.gl3.height = h; this.allocTargets(); this.bgLayer = null; }
       this.W = w; this.H = h;
     }
     setCamMode(m) { this.camMode = m; }
     setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0; this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
-    reset() { this.idx = 0; }
+    reset() { this.idx = 0; this.camFocus = null; this.camSpan = 0; this.camVel = 0; }
     absFret(n) { return this.capo + n.f; } // corda solta com capo soa na casa do capo, não na pestana
     notePos(n) { const f = this.absFret(n); const x = f === 0 ? -.85 : fx(f - 1) * .28 + fx(f) * .72; return [x, .36, strZ(n.s, Math.max(x, 0))]; }
 
@@ -146,7 +147,7 @@ void main(){vec3 n=normalize(N),v=normalize(eye-P);if(dot(n,v)<0.)n=-n;vec3 base
  if(mat==1&&P.y>-.2&&P.x>-.1&&P.x<19.){float d=99.;for(int i=0;i<20;i++){float fx=36.*(1.-pow(2.,-float(i)/12.));d=min(d,abs(P.x-fx)-(i==0?0.:.07));}ao*=.45+.55*smoothstep(0.,.28,d);
   float hw=1.62+.030*P.x;ao*=1.-.45*smoothstep(hw-.3,hw,abs(P.z));}
  vec3 sc=S.xyz/S.w*.5+.5;float sh=0.,rot=h(gl_FragCoord.xy)*6.283;mat2 R=mat2(cos(rot),sin(rot),-sin(rot),cos(rot));
- for(int i=0;i<16;i++)sh+=texture(sm,vec3(sc.xy+R*PD[i]*.0026,sc.z-.0017));sh/=16.;
+ for(int i=0;i<8;i++)sh+=texture(sm,vec3(sc.xy+R*PD[i*2]*.0026,sc.z-.0017));sh/=8.;
  float nv=max(dot(n,v),.001);vec3 F0=mix(vec3(spec),base,metal);vec3 F=F0+(1.-F0)*pow(1.-nv,5.)*(metal>0.?1.:.4);
  vec3 c=base*(1.-metal)*mix(vec3(.13,.09,.07),vec3(.30,.34,.44),n.y*.5+.5)*ao;
  vec3 LD[3]=vec3[](normalize(vec3(-.35,.85,-.4)),normalize(vec3(.75,.35,.55)),normalize(vec3(-.8,.3,.5)));
@@ -166,12 +167,12 @@ precision highp float;in vec2 uv;uniform sampler2D ct,dt;uniform vec2 res;unifor
 float lin(float d){return 240./(121.-(d*2.-1.)*119.);}
 float coc(vec2 p){float d=texture(dt,p).r;return d>.9999?0.:clamp((abs(lin(d)-fd)-2.2)*.75,0.,6.5);}
 void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
- for(int i=1;i<28;i++){float a=float(i)*2.39996,k=sqrt(float(i)/28.);vec2 q=uv+vec2(cos(a),sin(a))*k*max(r,1.)/res;
+ for(int i=1;i<16;i++){float a=float(i)*2.39996,k=sqrt(float(i)/16.);vec2 q=uv+vec2(cos(a),sin(a))*k*max(r,1.)/res;
   float ww=smoothstep(0.,1.,max(r,coc(q))-.2);s+=texture(ct,q)*ww;w+=ww;}
  o=s/w;}`;
       const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); return p; };
       this.main = prog(VS, FS); this.depth = prog(VS, `#version 300 es\nprecision highp float;void main(){}`); this.post = prog(PVS, PFS);
-      const SM = 2048; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
+      const SM = 1024; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
       for (const [k, v] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['COMPARE_MODE', gl.COMPARE_REF_TO_TEXTURE], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v);
       this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.tex, 0);
       this.SM = SM;
@@ -179,7 +180,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
     allocTargets() {
       const gl = this.gl, W = this.gl3.width, H = this.gl3.height;
       if (!this.msF) { this.msF = gl.createFramebuffer(); this.rsF = gl.createFramebuffer(); }
-      const rb = (fmt, att) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, fmt, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, att, gl.RENDERBUFFER, r); };
+      const rb = (fmt, att) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 2, fmt, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, att, gl.RENDERBUFFER, r); };
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.msF); rb(gl.RGBA8, gl.COLOR_ATTACHMENT0); rb(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
       const rt = (int, att, filter) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, int, W, H); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.framebufferTexture2D(gl.FRAMEBUFFER, att, gl.TEXTURE_2D, t, 0); return t; };
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.rsF); this.colT = rt(gl.RGBA8, gl.COLOR_ATTACHMENT0, gl.LINEAR); this.depT = rt(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT, gl.NEAREST);
@@ -201,7 +202,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
     }
     project(p) { const VP = this.VP, v = [0, 1, 2, 3].map(i => VP[i] * p[0] + VP[4 + i] * p[1] + VP[8 + i] * p[2] + VP[12 + i]); return [(v[0] / v[3] * .5 + .5) * this.W, (.5 - v[1] / v[3] * .5) * this.H, v[3]]; }
     render3d(focus, glow, u, drift, gp, gamt) { const lerpC = (k, f) => 2 + (f - 1 - 2) * k;
-      const gl = this.gl, W = this.W, H = this.H, U = (p, n) => gl.getUniformLocation(p, n);
+      const gl = this.gl, W = this.W, H = this.H; if (!this.UC) this.UC = new Map(); const U = (p, n) => { const k = p === this.main ? 'm' + n : p === this.post ? 'p' + n : 'd' + n; if (!this.UC.has(k)) this.UC.set(k, gl.getUniformLocation(p, n)); return this.UC.get(k); };
       this.camera(focus, u, drift); const c = lerpC(u, focus);
       const SV = mmul(ortho(15, 1, 60), look(add([c, 0, 0], mul(nrm([-.35, .85, -.4]), 30)), [c, 0, 0], [1, 0, 0]));
       gl.enable(gl.DEPTH_TEST);
@@ -223,10 +224,11 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       // foco suave nas próximas notas do solo (câmera acompanha/aproxima, igual ao modelo)
       let s = 0, w = 0, lo = 99, hi = 0;
       for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue;
-        const f = this.absFret(n), k = Math.exp(-Math.pow((d - .35) / 1.15, 2)) + (d >= -0.05 && d < 1.6 ? 1.2 : 0);
+        const f = this.absFret(n), k = Math.exp(-Math.pow((d - .35) / 1.15, 2)) + 1.2 * Math.exp(-Math.pow((d - .7) / .85, 2)); // peso contínuo, sem degrau
         s += k * fx(f); w += k; if (d >= -1.2 && d < 2.2) { lo = Math.min(lo, f); hi = Math.max(hi, f); } }
-      let focus = w > 1e-4 ? s / w : fx(3);
-      if (hi > 0) { focus = focus * .35 + fx((lo + 2 * hi) / 3) * .65; this.focusSpan = hi - lo; } else this.focusSpan = 0; // enquadra ida e volta, peso na casa alta
+      let focus = w > 1e-4 ? s / w : fx(3), span = 0;
+      if (hi > 0) { focus = focus * .35 + fx((lo + 2 * hi) / 3) * .65; span = hi - lo; } // enquadra ida e volta, peso na casa alta
+      this.spanTarget = span;
       return clamp(focus, fx(2), fx(12.5)) * .95 - .6;
     }
     update(now, dt, spb) {
@@ -241,17 +243,34 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       const n = this.mel[i], nx = this.mel[i + 1];
       const glow = [0, 0, 0, 0, 0, 0]; let en = 0, age = 0;
       if (n) { age = (now - n.t) * this.spb; en = age < Math.max(n.hold, .3) * this.spb + .25 ? Math.exp(-age * .9) : 0; glow[n.s] = .75 * en; }
-      this.render3d(this.focusAt(now), glow, u, drift, n ? this.notePos(n) : [0, 0, 0], n ? en * u : 0);
+      const fT = this.focusAt(now), dtc = clamp(dt || .016, .001, .05);
+      if (this.camFocus == null || u < .98) { this.camFocus = fT; this.camVel = 0; this.camSpan = this.spanTarget || 0; }
+      else { const om = 3.2, e = Math.exp(-om * dtc); // mola criticamente amortecida: zoom natural, contínuo, sem tranco
+        const d0 = this.camFocus - fT, tmp = (this.camVel + om * d0) * dtc;
+        this.camFocus = fT + (d0 + tmp) * e; this.camVel = (this.camVel - om * tmp) * e;
+        this.camSpan += ((this.spanTarget || 0) - this.camSpan) * (1 - Math.exp(-dtc / .45)); }
+      this.focusSpan = this.camSpan;
+      this.render3d(this.camFocus, glow, u, drift, n ? this.notePos(n) : [0, 0, 0], n ? en * u : 0);
       // fundo do modelo + violão 3D composto no canvas visível (gravação captura daqui)
-      const bg = x2.createRadialGradient(W * 520/720, H * 560/1280, 40 * W/720, W/2, H/2, 900 * W/720);
-      bg.addColorStop(0, '#4d5262'); bg.addColorStop(.45, '#2b2e37'); bg.addColorStop(1, '#121319');
-      x2.fillStyle = bg; x2.fillRect(0, 0, W, H);
-      const wash = x2.createRadialGradient(0, H * 1100/1280, 20 * W/720, 0, H * 1100/1280, 620 * W/720);
-      wash.addColorStop(0, `rgba(${RGB},.16)`); wash.addColorStop(1, 'rgba(0,0,0,0)'); x2.fillStyle = wash; x2.fillRect(0, 0, W, H);
-      let q = 11; const r2 = () => (q = (q * 16807) % 2147483647) / 2147483647;
-      for (let k = 0; k < 14; k++) { const bx = r2() * W, by = H * (380 + r2() * 880) / 1280, br = (14 + r2() * 46) * W / 720, c = k % 3 ? RGB : '255,190,120';
-        const g2 = x2.createRadialGradient(bx, by, br * .55, bx, by, br); g2.addColorStop(0, `rgba(${c},${.035 + r2() * .04})`); g2.addColorStop(1, `rgba(${c},0)`); x2.fillStyle = g2; x2.fillRect(bx - br - 10, by - br, br * 2 + 20, br * 2); }
-      x2.save(); x2.shadowColor = 'rgba(0,0,0,.65)'; x2.shadowBlur = 55 * W/720; x2.shadowOffsetX = -34 * W/720 + W * 2; x2.shadowOffsetY = 48 * W/720; x2.drawImage(this.gl3, -W * 2, 0); x2.restore();
+      if (!this.bgLayer || this.bgAcc !== ACC) { // fundo estático em cache (antes: gradientes+bokeh a cada quadro)
+        this.bgAcc = ACC; const bc = this.bgLayer = G.document.createElement('canvas'); bc.width = W; bc.height = H; const b = bc.getContext('2d');
+        const bg = b.createRadialGradient(W * 520/720, H * 560/1280, 40 * W/720, W/2, H/2, 900 * W/720);
+        bg.addColorStop(0, '#4d5262'); bg.addColorStop(.45, '#2b2e37'); bg.addColorStop(1, '#121319');
+        b.fillStyle = bg; b.fillRect(0, 0, W, H);
+        const wash = b.createRadialGradient(0, H * 1100/1280, 20 * W/720, 0, H * 1100/1280, 620 * W/720);
+        wash.addColorStop(0, `rgba(${RGB},.16)`); wash.addColorStop(1, 'rgba(0,0,0,0)'); b.fillStyle = wash; b.fillRect(0, 0, W, H);
+        let q = 11; const r2 = () => (q = (q * 16807) % 2147483647) / 2147483647;
+        for (let k = 0; k < 14; k++) { const bx = r2() * W, by = H * (380 + r2() * 880) / 1280, br = (14 + r2() * 46) * W / 720, c = k % 3 ? RGB : '255,190,120';
+          const g2 = b.createRadialGradient(bx, by, br * .55, bx, by, br); g2.addColorStop(0, `rgba(${c},${.035 + r2() * .04})`); g2.addColorStop(1, `rgba(${c},0)`); b.fillStyle = g2; b.fillRect(bx - br - 10, by - br, br * 2 + 20, br * 2); }
+        const vg = b.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .68);
+        vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); this.vig = vg;
+      }
+      x2.drawImage(this.bgLayer, 0, 0);
+      // sombra do violão via cópia reduzida (shadowBlur em tela cheia travava)
+      if (!this.shC) { this.shC = G.document.createElement('canvas'); this.shC.width = 180; this.shC.height = 320; }
+      const shx = this.shC.getContext('2d'); shx.clearRect(0, 0, 180, 320); shx.drawImage(this.gl3, 0, 0, 180, 320);
+      shx.globalCompositeOperation = 'source-in'; shx.fillStyle = 'rgba(0,0,0,.55)'; shx.fillRect(0, 0, 180, 320); shx.globalCompositeOperation = 'source-over';
+      x2.save(); x2.imageSmoothingQuality = 'high'; x2.drawImage(this.shC, -34 * W/720, 48 * W/720, W, H); x2.restore();
       x2.drawImage(this.gl3, 0, 0);
       if (!this.bloom) { this.bloom = G.document.createElement('canvas'); this.bloom.width = 90; this.bloom.height = 160; }
       const bx2 = this.bloom.getContext('2d');
@@ -297,8 +316,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
           const hp = pt(uu); x2.fillStyle = '#fff'; x2.beginPath(); x2.arc(hp[0], hp[1], 9 * S, 0, 7); x2.fill(); x2.restore();
         }
       }
-      const v = x2.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .68);
-      v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); x2.fillStyle = v; x2.fillRect(0, 0, W, H);
+      x2.fillStyle = this.vig; x2.fillRect(0, 0, W, H);
     }
     overlay() {
       const x2 = this.x, W = this.W, H = this.H, S = W / 720;

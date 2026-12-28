@@ -87,11 +87,11 @@
       this.fing.forEach((f, k) => { if (!used.has(k)) f.on = false; });
       // região de casas das próximas notas (para a câmera de zoom)
       let lo = 99, hi = 0, cnt = 0, opn = false;
-      for (const n of N) { if (n.t < now - 0.3) continue; if (n.t > now + 2.2 / Math.max(.4, this.spb)) break; if (n.f > 0) { lo = Math.min(lo, this.capo + n.f); hi = Math.max(hi, this.capo + n.f); cnt++; } else if (n.f === 0) opn = true; }
+      for (const n of N) { if (n.t < now - 1.2) continue; if (n.t > now + 2.6 / Math.max(.4, this.spb)) break; if (n.f > 0) { lo = Math.min(lo, this.capo + n.f); hi = Math.max(hi, this.capo + n.f); cnt++; } else if (n.f === 0) opn = true; }
       if (cnt) this.reg = { lo, hi }; else if (opn) this.reg = { lo: this.capo + 1, hi: this.capo + 4 }; else if (!act.length && !opn && this.reg) this.reg = { lo: Math.max(1, this.reg.lo * .98), hi: Math.max(this.reg.lo + 3, this.reg.hi * .98) };
       const vs = this.layout(); const key = this.camMode + '|' + vs.map(v => v.w + 'x' + v.h).join('|');
       if (!this.cams || this.camKey !== key) { this.cams = vs.map(v => this.target(v)); this.camKey = key; }
-      const k = 1 - Math.exp(-dt * 3.6); const ie = this.introElapsed();
+      const k = 1 - Math.exp(-dt * 7.5); const ie = this.introElapsed(); // câmera não fica atrás da região
       vs.forEach((v, i) => { let tg = this.target(v); const c = this.cams[i];
         if (ie < 2.6 && v.k === 'left') { // abertura: inteiro deitado -> inclina e foca no braço
           const full = this.fullCam(v.w, v.h); const u = clamp((ie - 1.15) / 1.15, 0, 1), e = u * u * (3 - 2 * u);

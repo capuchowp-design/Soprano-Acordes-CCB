@@ -124,7 +124,7 @@
   player.onEnd = () => { $('#playBtn').textContent = '▶'; setFsPlay('▶'); frame(true); if (rec && !rec.ending) { rec.ending = true; rec.tail = setTimeout(() => stopRec(false), 1500); } };
   function loop() { cancelAnimationFrame(st.raf); const t = performance.now(); const dt = Math.min(.1, (t - st.lastFrame) / 1000 || .016); st.lastFrame = t; frame(false, dt); if (player.playing) st.raf = requestAnimationFrame(loop); }
   function frame(force, dt) {
-    if (!st.arr) return; const beat = player.beat; const tw = player.writtenT(beat);
+    if (!st.arr) return; const beat = player.nowBeat(); player.beat = beat; const tw = player.writtenT(beat); // animação pelo relógio do áudio, sem atraso do timer
     const pv = player.total ? Math.round(beat / player.total * 1000) : 0; const ck = fmt(beat * player.spb) + ' / ' + fmt(player.total * player.spb);
     $('#progress').value = pv; $('#clock').textContent = ck; document.querySelectorAll('.fsProg').forEach(e => e.value = pv); document.querySelectorAll('.fsClock').forEach(e => e.textContent = ck);
     // cursor na partitura
@@ -135,7 +135,7 @@
       st.onEls.forEach(e => e.classList.remove('on')); st.onEls = [...document.querySelectorAll('.c' + c.mi + '_' + c.i)]; st.onEls.forEach(e => e.classList.add('on'));
       if (c.sys !== st.prevSys || force) { st.prevSys = c.sys; const wrap = $('#scoreWrap'); const want = Math.max(0, sy.top - 1.2 * sp); if (Math.abs(wrap.scrollTop - want) > 2) wrap.scrollTop = want; }
     }
-    fb.update(tw, dt || .016, player.spb); drawPanelCanvas(); if (fb.overlay) fb.overlay();
+    fb.update(tw, dt || .016, player.spb); drawPanelCanvas(); if (fb.overlay) fb.overlay(); if (rec) drawRec(); // grava o quadro recém-desenhado
   }
 
   /* ---------- faixa contínua: só LETRA + TABLATURA, branco no preto ----------
@@ -351,6 +351,7 @@
     if (!rec) return; const g = recC.getContext('2d'), W = recC.width, Hh = recC.height;
     g.fillStyle = '#000'; g.fillRect(0, 0, W, Hh);
     try { g.drawImage($('#fretboard'), 0, 0, W, Hh); } catch (e) { }
+    if (rec.vtrack && rec.vtrack.requestFrame) rec.vtrack.requestFrame(); // quadro com carimbo do momento certo
   }
   function recLoop() { if (!rec) return; drawRec(); rec.raf = requestAnimationFrame(recLoop); }
   function startRec() {
@@ -366,14 +367,14 @@
     const mime = pickMime();
     rec = { mime, chunks: [], t0: performance.now(), ending: false, stopping: false, nh, top, stripH, raf: 0, tail: 0, mr: null };
     try {
-      const parts = [...recC.captureStream(30).getVideoTracks(), ...player.rec.stream.getAudioTracks()];
+      const vstream = recC.captureStream(0); rec.vtrack = vstream.getVideoTracks()[0]; const parts = [...vstream.getVideoTracks(), ...player.rec.stream.getAudioTracks()];
       const opts = { videoBitsPerSecond: 3500000, audioBitsPerSecond: 128000 }; if (mime) opts.mimeType = mime;
       rec.mr = new MediaRecorder(new MediaStream(parts), opts);
     } catch (e) { rec = null; status('Não foi possível iniciar a gravação neste aparelho: ' + e.message); return; }
     const r = rec;
     r.mr.ondataavailable = e => { if (e.data && e.data.size) r.chunks.push(e.data); };
     r.mr.onstop = () => finishRec(r);
-    drawRec(); recLoop();
+    drawRec();
     try { r.mr.start(500); } catch (e) { cancelAnimationFrame(r.raf); rec = null; status('Não foi possível iniciar a gravação: ' + e.message); return; }
     r.t0 = performance.now();
     updateRecUi(); status('Gravando do início… toque em ■ Parar gravação para encerrar, ou deixe o hino terminar.');

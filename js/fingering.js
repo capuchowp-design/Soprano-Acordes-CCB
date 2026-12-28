@@ -8,7 +8,7 @@
   'use strict';
   const DH = (G.DH = G.DH || {});
   const EPS = 1e-4;
-  const BEAM = 14, MAXC = 70;
+  const BEAM = 28, MAXC = 100;
 
   function neededFingers(pressed, openStrs, pos) {
     // pressed: [{s,f}] (f>0). Retorna nº de dedos; Infinity se impossível
@@ -60,7 +60,9 @@
       const pitches = [{ p: g.p, cost: 0 }].concat(g.alts || []);
       for (const pc of pitches) for (const ps of DH.guitar.positions(pc.p - (o.capo || 0))) {
         let c = pc.cost + roleCost(g.role, ps.s) * (o.roleWeight === undefined ? 1 : o.roleWeight);
-        c += ps.f === 0 ? -0.45 : 0.06 * ps.f + (ps.f > 7 ? 0.08 * (ps.f - 7) : 0) + (ps.f > 12 ? 0.35 * (ps.f - 12) : 0);
+        // melodia: evitar corda solta longe da região — preferir mesma região em outra corda (pedido W, hino 063)
+        if (g.role === 'melody' || g.role === 'solo') c += ps.f === 0 ? 2.6 : 0.03 * ps.f + (ps.f > 10 ? 0.10 * (ps.f - 10) : 0);
+        else c += ps.f === 0 ? -0.45 : 0.06 * ps.f + (ps.f > 7 ? 0.08 * (ps.f - 7) : 0) + (ps.f > 12 ? 0.35 * (ps.f - 12) : 0);
         g.opts.push({ p: pc.p, s: ps.s, f: ps.f, c });
       }
       if (g.drop !== null && g.drop !== undefined) g.opts.push({ p: g.p, s: -1, f: -1, c: g.drop, drop: true });
@@ -97,7 +99,7 @@
     const slices = [];
     for (const it of items) { const l = slices[slices.length - 1]; if (l && Math.abs(l.t - it.t) < EPS) l.items.push(it); else slices.push({ t: it.t, items: [it] }); }
     slices.forEach(sl => { sl.cands = genCandidates(sl, o); });
-    let beam = [{ cost: 0, pos: 1, held: [], lastS: 2, prev: null, cand: null }];
+    let beam = [{ cost: 0, pos: 1, held: [], lastS: 2, lastMelF: null, prev: null, cand: null }];
     const allowed = (state, c, t, ignoreHeld) => {
       const newS = new Set(c.ch.filter(x => !x.drop).map(x => x.s));
       const alive = state.held.filter(h => h.end > t + EPS);
@@ -115,13 +117,17 @@
         for (const st of beam) for (const c of sl.cands) {
           const a = allowed(st, c, t, ignoreHeld); if (!a) continue;
           let cost = st.cost + c.cost + a.pen + (ignoreHeld ? 6 : 0);
-          const dp = Math.abs(a.cp.pos - st.pos); cost += 0.5 * dp + (dp >= 4 ? 0.8 : 0) + (dp >= 7 ? 1.2 : 0);
+          const dp = Math.abs(a.cp.pos - st.pos); cost += 1.1 * dp + (dp >= 3 ? 1.6 : 0) + (dp >= 5 ? 2.6 : 0) + (dp >= 7 ? 3.5 : 0); // ficar na mesma região
           // continuidade da corda da voz principal
           const top = c.ch.find(x => !x.drop); let lastS = st.lastS;
           if (top) { cost += 0.1 * Math.abs(top.s - st.lastS); lastS = top.s; }
+          // melodia fica na mesma região: salto de casa custa caro (ida e volta confunde a câmera)
+          const mel = c.ch.find(x => !x.drop && (sl.groups[x.g].role === 'melody' || sl.groups[x.g].role === 'solo'));
+          let lastMelF = st.lastMelF;
+          if (mel) { if (lastMelF !== null) { const df = Math.abs(mel.f - lastMelF); cost += 0.9 * df + (df >= 4 ? 3.0 : 0); } lastMelF = mel.f; }
           const nh = a.held.slice();
           c.ch.forEach(x => { if (x.drop) return; const mem = sl.groups[x.g]; const hold = Math.max(...mem.members.map(m => m.hold || 0)); if (hold > 0.2) nh.push({ s: x.s, f: x.f, p: x.p, pri: mem.pri, end: t + hold }); });
-          next.push({ cost, pos: a.cp.pos, held: nh, lastS, prev: st, cand: c });
+          next.push({ cost, pos: a.cp.pos, held: nh, lastS, lastMelF, prev: st, cand: c });
         }
       };
       run(false); if (!next.length) run(true);

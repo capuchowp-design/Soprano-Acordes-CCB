@@ -55,7 +55,7 @@
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
     reset() { this.idx = 0; }
-    absFret(n) { return n.f > 0 ? this.capo + n.f : 0; }
+    absFret(n) { return this.capo + n.f; } // corda solta com capo soa na casa do capo, não na pestana
     notePos(n) { const f = this.absFret(n); const x = f === 0 ? -.85 : fx(f - 1) * .28 + fx(f) * .72; return [x, .36, strZ(n.s, Math.max(x, 0))]; }
 
     buildScene() {
@@ -190,12 +190,12 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       // parâmetros EXATOS do código modelo: capa (braço deitado) -> gira p/ diagonal
       const lerp = (a, b, k) => a + (b - a) * k, lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
       const t = lerp3([2.5 + drift * .6, 0, 0], [focus, 0, 0], u);
-      const dir = nrm(lerp3([-.75 + drift * .05, .5, -.55], [.34, 1, .62], u)), dist = lerp(27 - drift, 35, u);
+      const dir = nrm(lerp3([-.75 + drift * .05, .5, -.55], [.34, 1, .62], u)), dist = lerp(27 - drift, 35 + Math.min(16, (this.focusSpan || 0) * 2.2), u); // afasta p/ caber a região inteira
       let eye = add(t, mul(dir, dist));
       const fwd = nrm(sub(t, eye)), ref = Math.abs(fwd[2]) > .95 ? [1, 0, 0] : [0, 0, -1], r0 = nrm(cross(fwd, ref)), u0 = cross(r0, fwd);
       const ang = Math.atan2(dot([1, 0, 0], u0), dot([1, 0, 0], r0)), want = lerp(-118 + drift * 3, -53, u) * Math.PI / 180, roll = ang - want;
       const up = add(mul(u0, Math.cos(roll)), mul(r0, -Math.sin(roll))), right = cross(fwd, up);
-      const tt = add(t, add(mul(up, lerp(1, 5.5, u)), mul(right, lerp(0, -.7, u))));
+      const tt = add(t, add(mul(up, lerp(1, 5.5 - Math.min(2.8, (this.focusSpan || 0) * .55), u)), mul(right, lerp(0, -.7, u))));
       this.EYE = add(tt, sub(eye, t)); this.FDIST = Math.hypot(...sub(t, eye)) - lerp(1.5, 0, u);
       this.VP = mmul(persp(34 * Math.PI / 180, this.W / this.H, 1, 120), look(this.EYE, tt, up));
     }
@@ -221,9 +221,13 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
     }
     focusAt(now) {
       // foco suave nas próximas notas do solo (câmera acompanha/aproxima, igual ao modelo)
-      let s = 0, w = 0;
-      for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -2 || d > 4) continue; const k = Math.exp(-Math.pow((d - .6) / 1.7, 2)); s += k * fx(this.absFret(n)); w += k; }
-      return clamp(w > 1e-4 ? s / w : fx(3), fx(3), fx(9)) * .95 - .6;
+      let s = 0, w = 0, lo = 99, hi = 0;
+      for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -1.2 || d > 3.2) continue;
+        const f = this.absFret(n), k = Math.exp(-Math.pow((d - .35) / 1.15, 2)) + (d >= -0.05 && d < 1.6 ? 1.2 : 0);
+        s += k * fx(f); w += k; if (d >= -1.2 && d < 2.2) { lo = Math.min(lo, f); hi = Math.max(hi, f); } }
+      let focus = w > 1e-4 ? s / w : fx(3);
+      if (hi > 0) { focus = focus * .35 + fx((lo + 2 * hi) / 3) * .65; this.focusSpan = hi - lo; } else this.focusSpan = 0; // enquadra ida e volta, peso na casa alta
+      return clamp(focus, fx(2), fx(12.5)) * .95 - .6;
     }
     update(now, dt, spb) {
       this.spb = spb || 1; this.now = now; this.resize();

@@ -26,7 +26,10 @@
       if (!this.ctx) {
         const AC = G.AudioContext || G.webkitAudioContext; this.ctx = new AC({ latencyHint: 'interactive' });
         this.chain = this.makeChain(this.ctx, this.vol, this.type); this.master = this.chain.master;
-        this.rec = this.ctx.createMediaStreamDestination(); this.chain.dry.connect(this.rec); this.chain.wet.connect(this.rec);
+        this.rec = this.ctx.createMediaStreamDestination();
+        // atraso só na gravação: compensa a latência do vídeo (canvas+encoder) p/ áudio não ficar à frente da animação
+        this.recDelay = this.ctx.createDelay(1); this.recDelay.delayTime.value = 0.28;
+        this.chain.dry.connect(this.recDelay); this.chain.wet.connect(this.recDelay); this.recDelay.connect(this.rec);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
     }
@@ -76,6 +79,7 @@
     }
     writtenT(tl) { const E = this.entries; let lo = 0, hi = E.length - 1; if (!E.length) return 0; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (E[mid].tl0 <= tl + 1e-9) lo = mid; else hi = mid - 1; } const e = E[lo]; const m = this.sc.measures[e.mi]; return m.start + Math.min(Math.max(0, tl - e.tl0), m.len - 1e-6); }
     beatForMeasure(mi) { const e = this.entries.find(x => x.mi === mi); return e ? e.tl0 : 0; }
+    nowBeat() { return this.playing && this.ctx ? Math.max(0, this.startBeat + (this.ctx.currentTime - this.t0) / this.spb) : this.beat; }
     seek(beat) { this.beat = Math.max(0, Math.min(this.total, beat)); this.ni = this.events.findIndex(e => e.tl >= this.beat - 1e-6); if (this.ni < 0) this.ni = this.events.length; if (this.playing) { this.startBeat = this.beat; this.t0 = this.ctx.currentTime + .05; this.stopVoices(); } }
     play() { this.init(); if (this.beat >= this.total - .01) this.seek(0); this.playing = true; this.startBeat = this.beat; this.t0 = this.ctx.currentTime + .08; this.ni = Math.max(0, this.events.findIndex(e => e.tl >= this.beat - 1e-6)); if (this.ni < 0) this.ni = this.events.length; this._timer = setInterval(() => this.tick(), 25); this.tick(); }
     pause() { this.playing = false; clearInterval(this._timer); this.stopVoices(true); }

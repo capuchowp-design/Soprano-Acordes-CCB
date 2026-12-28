@@ -95,6 +95,15 @@
         B = builder(); slab(B, [[0, -neckHW(0)], [XEND, -neckHW(XEND)], [XEND, neckHW(XEND)], [0, neckHW(0)]], -1.0, -.12, .3); M(B, 1, [.13, .055, .025]); }
       for (let n = 1; n <= 19; n++) { const x = fx(n), w = neckHW(x), B = builder(), p = []; for (let j = 0; j <= 12; j++) { const z = -w + 2 * w * j / 12; p.push([x, .015 - .06 * (z / w) ** 2, z]); } tube(B, p, .075, 12); M(B, 2, [.83, .76, .68]); }
       { const B = builder(); slab(B, [[-.34, -neckHW(0) - .03], [0, -neckHW(0) - .03], [0, neckHW(0) + .03], [-.34, neckHW(0) + .03]], -.2, .2, .07); M(B, 0, [.80, .70, .52]); }
+      // capotraste 3D (um por casa 1-7; só o da casa escolhida é desenhado)
+      for (let cp = 1; cp <= 7; cp++) {
+        const cx = fx(cp) - .22, w = neckHW(cx);
+        let B = builder(); tube(B, [[cx, .42, -w - .28], [cx, .50, -w * .5], [cx, .52, 0], [cx, .50, w * .5], [cx, .42, w + .28]], .17, 14); M(B, 0, [.035, .035, .04], { capo: cp }); // barra sobre as cordas
+        B = builder(); tube(B, [[cx, .46, -w - .28], [cx, -.35, -w - .34], [cx, -.95, -w - .18]], .13, 12); M(B, 0, [.05, .05, .055], { capo: cp }); // braço lateral
+        B = builder(); tube(B, [[cx, .46, w + .28], [cx, -.30, w + .36]], .12, 12); M(B, 2, [.62, .64, .66], { capo: cp }); // dobradiça metálica
+        B = builder(); tube(B, [[cx, -.95, -w - .18], [cx + .55, -1.35, -w - .05], [cx + 1.25, -1.45, -w + .15]], i => [.14, .17, .10][i], 12); M(B, 0, [.04, .04, .045], { capo: cp }); // alavanca embaixo do braço
+        B = builder(); slab(B, [[cx - .16, -w - .05], [cx + .16, -w - .05], [cx + .16, w + .05], [cx - .16, w + .05]], .18, .34, .05); M(B, 0, [.16, .13, .10], { capo: cp }); // borracha pressionando
+      }
       const disc = (x, z, r, y, col, mat) => { const B = builder(), p = []; for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; p.push([x + r * Math.cos(a), z + r * Math.sin(a)]); } slab(B, p, y - .05, y, .02); M(B, mat, col); };
       for (const n of [3, 5, 7, 9, 15, 17]) disc((fx(n - 1) + fx(n)) / 2, 0, .2, .012, [.50, .47, .40], 0);
       for (const z of [-.75, .75]) disc((fx(11) + fx(12)) / 2, z, .2, .012, [.50, .47, .40], 0);
@@ -212,7 +221,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p === this.main ? this.tex : null);
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, p === this.main ? this.woodTex : null);
         if (p === this.main) { gl.uniform1i(U(p, 'sm'), 0); gl.uniform1i(U(p, 'wood'), 1); gl.uniform3fv(U(p, 'eye'), this.EYE); gl.uniform3fv(U(p, 'acc'), ACCV); gl.uniform3fv(U(p, 'gpos'), gp); gl.uniform1f(U(p, 'gamt'), gamt); }
-        for (const m of this.meshes) { if (p === this.main) { gl.uniform3fv(U(p, 'col'), m.col); gl.uniform1i(U(p, 'mat'), m.mat); gl.uniform1f(U(p, 'glow'), m.str === undefined ? 0 : glow[m.str]); } gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
+        for (const m of this.meshes) { if (m.capo && m.capo !== this.capo) continue; if (p === this.main) { gl.uniform3fv(U(p, 'col'), m.col); gl.uniform1i(U(p, 'mat'), m.mat); gl.uniform1f(U(p, 'glow'), m.str === undefined ? 0 : glow[m.str]); } gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
       }
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msF); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.rsF); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.useProgram(this.post); gl.bindVertexArray(null);
@@ -291,7 +300,9 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       x2.restore();
       // números das casas
       x2.save(); x2.globalAlpha = clamp((u - .8) * 5, 0, 1);
-      for (let k = 1; k <= 14; k++) { const xx = (fx(k - 1) + fx(k)) / 2, p = this.project([xx, 0, -neckHW(xx) - .85]); const on = n && this.absFret(n) === k && en > .1; txt(k, p[0], p[1], on ? 40 : 31, on ? ACC : 'rgba(255,255,255,.55)', 700); }
+      for (let k = 1; k <= 14; k++) { const xx = (fx(k - 1) + fx(k)) / 2, p = this.project([xx, 0, -neckHW(xx) - .85]); const on = n && this.absFret(n) === k && en > .1; const isCapo = k === this.capo;
+        if (isCapo) { x2.save(); x2.strokeStyle = ACC; x2.lineWidth = 3 * S; x2.beginPath(); x2.arc(p[0], p[1], 26 * S, 0, 7); x2.stroke(); x2.restore(); }
+        txt(k, p[0], p[1], on || isCapo ? 40 : 31, on || isCapo ? ACC : (this.capo && k < this.capo ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.55)'), 700); }
       x2.restore();
       // digitações: atual destacada + próximas
       const seen = new Set(), list = [];
@@ -321,6 +332,20 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
     overlay() {
       const x2 = this.x, W = this.W, H = this.H, S = W / 720;
       const txt = (s, px, py, size, color, weight = 600, align = 'center') => { x2.font = `${weight} ${size * S}px "DM Sans",system-ui,sans-serif`; x2.fillStyle = color; x2.textAlign = align; x2.textBaseline = 'middle'; x2.fillText(s, px, py); };
+      // rótulo do capotraste, preso à barra 3D na casa certa
+      if (this.capo > 0 && (this.panelK || 0) > .5) {
+        const cx = fx(this.capo) - .22, p = this.project([cx, .55, -neckHW(cx) - .3]);
+        const label = 'CAPOTRASTE · casa ' + this.capo;
+        x2.font = `800 ${21 * S}px "DM Sans",system-ui,sans-serif`;
+        const tw = x2.measureText(label).width, pw = tw + 34 * S, ph = 40 * S;
+        const px = clamp(p[0] - pw / 2 - 46 * S, 12 * S, W - pw - 12 * S), py = clamp(p[1] - ph - 34 * S, H * 430 / 1280, H - ph - 12 * S);
+        x2.save(); x2.shadowColor = 'rgba(0,0,0,.6)'; x2.shadowBlur = 12 * S;
+        x2.beginPath(); x2.roundRect(px, py, pw, ph, 20 * S); x2.fillStyle = 'rgba(10,12,16,.92)'; x2.fill();
+        x2.shadowBlur = 0; x2.strokeStyle = ACC; x2.lineWidth = 2 * S; x2.stroke();
+        x2.strokeStyle = ACC; x2.beginPath(); x2.moveTo(clamp(p[0], px + 16 * S, px + pw - 16 * S), py + ph); x2.lineTo(p[0], p[1]); x2.stroke();
+        x2.fillStyle = ACC; x2.beginPath(); x2.arc(p[0], p[1], 6 * S, 0, 7); x2.fill();
+        txt(label, px + pw / 2, py + ph / 2 + S, 21, '#fff', 800); x2.restore();
+      }
       // marca d'água
       x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;
       x2.fillStyle = ACC; x2.beginPath(); x2.arc(44 * S, H * 1040/1280, 6 * S, 0, 7); x2.fill();

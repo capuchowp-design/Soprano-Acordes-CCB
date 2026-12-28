@@ -214,12 +214,14 @@
     try { g.letterSpacing = (4 * S) + 'px'; } catch (e) { }
     txt('SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt('ACORDES', X + w - 20 * S, Y + 27 * S, 15, ACC, 700, 'right');
     try { g.letterSpacing = '0px'; } catch (e) { }
-    txt('@digitahinos', X + w / 2, Y + 27 * S, 17, '#c9ced8', 400);
+    const capoNow = st.arr ? st.arr.capo : 0;
+    txt(capoNow ? 'CAPOTRASTE · casa ' + capoNow : '@digitahinos', X + w / 2, Y + 27 * S, capoNow ? 16 : 17, capoNow ? ACC : '#c9ced8', capoNow ? 800 : 400);
     const title = (st.cur && st.cur.title) || 'Soprano e Acordes CCB';
     let ts = 34; g.font = '600 ' + ts * S + 'px "DM Sans",system-ui,sans-serif';
     while (g.measureText(title).width > w - 190 * S && ts > 18) { ts--; g.font = '600 ' + ts * S + 'px "DM Sans",system-ui,sans-serif'; }
     txt(title, X + 22 * S, Y + 86 * S, ts, '#fff', 600, 'left');
     txt(curChordName() || '—', X + w - 24 * S, Y + 86 * S, 40, ACC, 700, 'right');
+    if (capoNow) txt('tablatura a partir do capo', X + 22 * S, Y + 122 * S, 12, 'rgba(255,255,255,.5)', 600, 'left');
     const beat = player.beat, spb = player.spb || 1;
     const sy = i => Y + (150 + i * 25) * S, PH = X + 170 * S, SPS = 92 * S, tx = tl => PH + (tl - beat) * spb * SPS;
     let curEv = null;

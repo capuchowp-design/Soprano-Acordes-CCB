@@ -108,7 +108,7 @@
       const rt = now_s(), capo = this.capo;
       this.rh.forEach((r, i) => {   // cada dedo já fica EM CIMA da corda da sua próxima nota; ao tocar, só pulsa
         const arr = this.rhN[i]; let a = 0, b = arr.length; while (a < b) { const m = (a + b) >> 1; if (arr[m].t < now - 0.1) a = m + 1; else b = m; }
-        const nx = arr[a] || arr[arr.length - 1]; if (nx) r.s = nx.s;
+        const nx = arr[a] || arr[arr.length - 1]; if (nx) { r.s = nx.s; r.note = nx; }
         const ty = SY(r.s, RH_D[i]); if (r.y === null) r.y = ty; r.y += (ty - r.y) * (1 - Math.exp(-dt * 30));
         const ts = rt - r.rt0; r.pulse = ts >= 0 && ts < .3 ? Math.sin(Math.PI * Math.min(1, ts / .3)) : 0;
       });
@@ -422,7 +422,7 @@
       for (let k = 0; k < 4; k++) {
         const r = this.rh[k]; if (r.y === null) continue; const rr = clamp(9 / s, 6.2, 10);
         if (r.pulse > .02) { x.beginPath(); x.arc(-RH_D[k], r.y, rr * (1.15 + r.pulse * .9), 0, 7); x.lineWidth = Math.max(.8, rr * .12); x.strokeStyle = `rgba(255,255,255,${(.55 * r.pulse).toFixed(2)})`; x.stroke(); }
-        this.bubble(x, -RH_D[k], r.y, rr * (1 + .22 * r.pulse), RH_COL[k], RH_NAME[k], 1); // bolinha do dedo: sempre visível (quem destaca é a voz)
+        this.bubble(x, -RH_D[k], r.y, rr * (1 + .22 * r.pulse), this.mode === 'full' && r.note && DH.voiceColorOfNote ? DH.voiceColorOfNote(r.note) : RH_COL[k], RH_NAME[k], this.mode === 'full' && r.note && DH.voiceDim ? DH.voiceDim(r.note) : 1); // cor da voz da nota
       }
       // mão esquerda (1 2 3 4)
       this.fing.forEach((f, k) => { if (v.k === 'left') return; if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
@@ -481,23 +481,66 @@
           const n = this.mel[i]; if (n.t > now + 3.2 / Math.max(.4, this.spb)) break;
           const key = n.s + ':' + n.f; if (i !== ci && seen.has(key)) continue; seen.add(key);
           const pp = posOf(n), r = clamp(14 / s, 4.6, 7.2), isCur = i === ci && curOn;
-          x.save(); if (!isCur) x.globalAlpha = .42; // prévia discreta; destaque só tocando
-          if (isCur) { x.shadowColor = 'rgba(255,140,26,.65)'; x.shadowBlur = 13 / s; }
+          const vcol = this.mode === 'full' && DH.voiceColor ? DH.voiceColor('soprano') : '#ff8c1a';
+          x.save(); x.globalAlpha = (isCur ? 1 : .42) * (this.mode === 'full' && DH.voiceDim ? DH.voiceDim(n) : 1); // prévia discreta; destaque só tocando
+          if (isCur) { x.shadowColor = vcol; x.shadowBlur = 13 / s; }
           x.beginPath(); x.arc(pp.x, pp.y, r, 0, 7);
-          x.fillStyle = isCur ? '#ff8c1a' : 'rgba(8,7,6,.92)'; x.fill();
-          x.lineWidth = Math.max(1.4, 2.6 / s); x.strokeStyle = isCur ? '#ffb35c' : 'rgba(255,255,255,.92)'; x.stroke();
-          x.shadowBlur = 0; x.fillStyle = isCur ? '#1a1206' : '#fff';
+          x.fillStyle = isCur ? vcol : 'rgba(8,7,6,.92)'; x.fill();
+          x.lineWidth = Math.max(1.4, 2.6 / s); x.strokeStyle = isCur ? '#fff' : (this.mode === 'full' && DH.desatColor ? DH.desatColor(vcol) : 'rgba(255,255,255,.92)'); x.stroke();
+          x.shadowBlur = 0; x.fillStyle = isCur ? '#1a1206' : (this.mode === 'full' && DH.desatColor ? DH.desatColor(vcol) : '#fff');
           x.font = `800 ${(r * 1.05).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
           x.save(); x.translate(pp.x, pp.y); x.rotate(-cam.a); x.fillText(n.f === 0 ? '0' : String(n.f), 0, r * .05); x.restore(); x.textBaseline = 'alphabetic';
           if (isCur && n.f > 0) { // número da casa grande, laranja, ao lado (lado dos números das casas)
-            x.fillStyle = '#ff8c1a'; x.font = `900 ${(36 / s).toFixed(2)}px system-ui,sans-serif`;
+            x.fillStyle = vcol; x.font = `900 ${(36 / s).toFixed(2)}px system-ui,sans-serif`;
             x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 5 / s;
             x.save(); x.translate(pp.x, pp.y + fbh(Math.max(0, pp.dp)) - SY(n.s, Math.max(0, pp.dp)) + 21 / s); x.rotate(-cam.a); x.fillText(String(n.f), 0, 0); x.restore();
           }
           x.restore();
         }
       }
-      // bolinha branca de pingue-pongue + rastro curvo branco + anel de impacto no pouso
+      // FINGERSTYLE 2D: baixo e acompanhamento com marcadores e bolinha na cor da voz
+      if (this.finger && v.k !== 'right' && !introWide) {
+        const posOfV = n => { const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) - 14); return { x: -dp, y: SY(n.s, Math.max(0, dp)) }; };
+        for (const vkey of ['bass', 'inner']) {
+          const list = this.notes.filter(n => DH.voiceOfNote && DH.voiceOfNote(n) === vkey);
+          const col = DH.voiceColor ? DH.voiceColor(vkey) : '#fff', colPrev = DH.desatColor ? DH.desatColor(col) : col;
+          let j = -1; for (let i = 0; i < list.length; i++) { if (list[i].t <= now + 1e-6) j = i; else break; }
+          const seenV = new Set();
+          for (let i = Math.max(0, j); i < list.length && i <= j + 4; i++) {
+            const n = list[i]; if (n.t > now + 3.2 / Math.max(.4, this.spb)) break;
+            const key = n.s + ':' + n.f; if (i !== j && seenV.has(key)) continue; seenV.add(key);
+            const isCur = i === j && now - n.t < Math.max(n.hold || n.d, .45), pp = posOfV(n), r = clamp(14 / s, 4.6, 7.2);
+            x.save(); x.globalAlpha = (isCur ? 1 : .42) * (DH.voiceDim ? DH.voiceDim(n) : 1);
+            if (isCur) { x.shadowColor = col; x.shadowBlur = 13 / s; }
+            x.beginPath(); x.arc(pp.x, pp.y, r, 0, 7); x.fillStyle = isCur ? col : 'rgba(8,7,6,.92)'; x.fill();
+            x.lineWidth = Math.max(1.4, 2.6 / s); x.strokeStyle = isCur ? '#fff' : colPrev; x.stroke(); x.shadowBlur = 0;
+            x.fillStyle = isCur ? '#1a1206' : colPrev; x.font = `800 ${(r * 1.05).toFixed(2)}px system-ui,sans-serif`;
+            x.textAlign = 'center'; x.textBaseline = 'middle';
+            x.save(); x.translate(pp.x, pp.y); x.rotate(-cam.a); x.fillText(String(n.f), 0, r * .05); x.restore();
+            x.textBaseline = 'alphabetic'; x.restore();
+          }
+          // bolinha da voz saltando para a próxima nota dela
+          const cur = list[j], nxt = list[j + 1];
+          if (cur && nxt && this.introElapsed() >= 1.3) {
+            const flight = Math.min(nxt.t - cur.t, 0.7 / Math.max(.2, this.spb)), startT = nxt.t - flight;
+            if (flight > 0.02 && now >= startT && now < nxt.t) {
+              const u = (now - startT) / flight, A = posOfV(cur), B = posOfV(nxt), lift = 12 / Math.max(1, s * .5);
+              const arcPt = q => { const h = Math.sin(Math.PI * q) * lift; return { x: A.x + (B.x - A.x) * q + h * .82, y: A.y + (B.y - A.y) * q + h * .57 }; };
+              x.save(); x.globalAlpha = (DH.voiceDim ? DH.voiceDim(nxt) : 1) * .85; x.lineCap = 'round'; x.strokeStyle = col;
+              for (let i = 1; i <= 20; i++) { const p0 = arcPt(u * (i - 1) / 20), p1 = arcPt(u * i / 20);
+                x.globalAlpha = (DH.voiceDim ? DH.voiceDim(nxt) : 1) * (0.08 + 0.8 * Math.pow(i / 20, 1.6));
+                x.lineWidth = Math.max(1.2, (2 + 5.5 * (i / 20)) / s);
+                x.beginPath(); x.moveTo(p0.x, p0.y); x.lineTo(p1.x, p1.y); x.stroke(); }
+              const bp = arcPt(u), br = clamp(9 / s, 3.1, 4.8);
+              x.globalAlpha = DH.voiceDim ? DH.voiceDim(nxt) : 1; x.shadowColor = col; x.shadowBlur = 14 / s;
+              x.beginPath(); x.arc(bp.x, bp.y, br, 0, 7); x.fillStyle = col; x.fill();
+              x.shadowBlur = 0; x.beginPath(); x.arc(bp.x - br * .3, bp.y - br * .35, br * .35, 0, 7); x.fillStyle = '#fff'; x.fill();
+              x.restore();
+            }
+          }
+        }
+      }
+      // bolinha do soprano de pingue-pongue + rastro + anel de impacto no pouso
       if (this.ball && v.k !== 'right' && this.introElapsed() >= 1.3) {
         const b = this.ball, lift = 12 / Math.max(1, s * .5);
         const arcPt = u => { const h = Math.sin(Math.PI * u) * lift; return { x: b.from.x + (b.to.x - b.from.x) * u + h * .82, y: b.from.y + (b.to.y - b.from.y) * u + h * .57 }; };
@@ -558,46 +601,32 @@
       x.fillStyle = '#14110c'; x.font = `800 ${(r * 1.18).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, px, py + r * .06); x.textBaseline = 'alphabetic'; x.restore();
     }
   }
-  const RH_LEG = [{ name: 'p', label: 'polegar', col: '#ff4d7a' }, { name: 'i', label: 'indicador', col: '#2f9bff' },
-    { name: 'm', label: 'médio', col: '#f2b233' }, { name: 'a', label: 'anelar', col: '#a56bff' }];
   Fretboard.prototype.voiceHit = function (px, py) {
     if (!this.voiceHits) return null;
     for (const h of this.voiceHits) if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) return h.key;
     return null;
   };
-  Fretboard.prototype.overlay = function () { // legenda de cores (sem clique) + seletor de voz, também na reserva 2D
+  Fretboard.prototype.overlay = function () { // legenda clicável das cores POR VOZ, também na reserva 2D
     this.legendHits = null; this.voiceHits = null; if (this.mode !== 'full') return;
     const x = this.x, W = this.c.width, H = this.c.height, S = W / 720;
     const rr = (a, b, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h); };
-    x.save(); x.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`; x.textBaseline = 'middle';
-    const widths = RH_LEG.map(f => x.measureText(f.name + ' ' + f.label).width + 44 * S);
-    const total = widths.reduce((a, b) => a + b, 0) + 18 * S * 3;
-    let lx = (W - total) / 2; const ly = H * 1036 / 1280;
-    rr(lx - 18 * S, ly - 27 * S, total + 36 * S, 54 * S, 27 * S);
-    x.fillStyle = 'rgba(10,12,16,.85)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1.4 * S; x.stroke();
-    RH_LEG.forEach((f, k) => {
-      x.beginPath(); x.arc(lx + 15 * S, ly, 14 * S, 0, 7); x.fillStyle = f.col; x.fill();
-      x.lineWidth = 1.6 * S; x.strokeStyle = '#fff'; x.stroke();
-      x.fillStyle = '#10131a'; x.font = `800 ${16 * S}px "DM Sans",system-ui,sans-serif`; x.textAlign = 'center'; x.fillText(f.name, lx + 15 * S, ly + S);
-      x.fillStyle = '#fff'; x.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`; x.textAlign = 'left'; x.fillText(f.label, lx + 36 * S, ly + S);
-      lx += widths[k] + 18 * S;
-    });
-    const VF = DH.VOICE_FILTERS || [{ key: 'bass', label: 'Baixo', col: '#ff4d7a' }, { key: 'soprano', label: 'Soprano', col: null }, { key: 'inner', label: 'Acompanhamento', col: '#2f9bff' }];
-    const solo = DH.getVoiceSolo ? DH.getVoiceSolo() : null, ACC = DH.getAccent ? DH.getAccent() : '#a6f01e';
-    x.font = `700 ${17 * S}px "DM Sans",system-ui,sans-serif`;
-    const vw = VF.map(v => x.measureText(v.label).width + 34 * S);
+    const VF = DH.VOICE_FILTERS || [{ key: 'soprano', label: 'Soprano' }, { key: 'bass', label: 'Baixo' }, { key: 'inner', label: 'Acompanhamento' }];
+    const solo = DH.getVoiceSolo ? DH.getVoiceSolo() : null;
+    x.save(); x.font = `700 ${19 * S}px "DM Sans",system-ui,sans-serif`; x.textBaseline = 'middle';
+    const vw = VF.map(v => x.measureText(v.label).width + 46 * S);
     const vtotal = vw.reduce((a, b) => a + b, 0) + 12 * S * 2;
-    let vx = (W - vtotal) / 2; const vy = H * 1104 / 1280;
+    let vx = (W - vtotal) / 2; const vy = H * 1070 / 1280;
     this.voiceHits = [];
     VF.forEach((v, k) => {
-      const col = v.col || ACC, sel = solo === v.key, dim = solo && !sel;
-      this.voiceHits.push({ key: v.key, x: vx, y: vy - 21 * S, w: vw[k], h: 42 * S });
-      x.save(); x.globalAlpha = dim ? .45 : 1;
-      rr(vx, vy - 21 * S, vw[k], 42 * S, 21 * S);
-      x.fillStyle = sel ? col + '33' : 'rgba(10,12,16,.85)'; x.fill();
-      x.strokeStyle = sel ? col : 'rgba(255,255,255,.25)'; x.lineWidth = (sel ? 2.4 : 1.4) * S; x.stroke();
-      x.beginPath(); x.arc(vx + 17 * S, vy, 6 * S, 0, 7); x.fillStyle = col; x.fill();
-      x.fillStyle = sel ? col : '#fff'; x.textAlign = 'left'; x.fillText(v.label, vx + 29 * S, vy + S);
+      const col = DH.voiceColor ? DH.voiceColor(v.key) : '#fff', sel = solo === v.key, dim = solo && !sel;
+      this.voiceHits.push({ key: v.key, x: vx, y: vy - 26 * S, w: vw[k], h: 52 * S });
+      x.save(); x.globalAlpha = dim ? .4 : 1;
+      rr(vx, vy - 26 * S, vw[k], 52 * S, 26 * S);
+      x.fillStyle = sel ? col + '33' : 'rgba(10,12,16,.88)'; x.fill();
+      x.strokeStyle = sel ? col : 'rgba(255,255,255,.25)'; x.lineWidth = (sel ? 2.6 : 1.4) * S; x.stroke();
+      x.beginPath(); x.arc(vx + 22 * S, vy, 11 * S, 0, 7); x.fillStyle = col; x.fill();
+      x.lineWidth = 1.6 * S; x.strokeStyle = '#fff'; x.stroke();
+      x.fillStyle = sel ? col : '#fff'; x.textAlign = 'left'; x.fillText(v.label, vx + 40 * S, vy + S);
       x.restore(); vx += vw[k] + 12 * S;
     }); x.restore();
   };

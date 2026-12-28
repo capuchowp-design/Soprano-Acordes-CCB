@@ -235,9 +235,8 @@
     g.strokeStyle = ACC + '88'; g.lineWidth = 1.5 * S; g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.stroke();
     g.beginPath(); g.moveTo(X, Y + 52 * S); g.lineTo(X + w, Y + 52 * S); g.stroke();
     try { g.letterSpacing = (4 * S) + 'px'; } catch (e) { }
-    const bassMode = st.opts && st.opts.mode === 'simple'; const fsMode = st.opts && st.opts.mode === 'full'; const BC = DH.getBassColor ? DH.getBassColor() : '#ff4d7a'; const RH = DH.RH_FINGERS || [];
-    const rhOf = n => n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3;
-    txt(fsMode ? 'FINGERSTYLE' : 'SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt(bassMode ? 'BAIXO' : fsMode ? 'p i m a' : 'ACORDES', X + w - 20 * S, Y + 27 * S, 15, bassMode ? BC : ACC, 700, 'right');
+    const bassMode = st.opts && st.opts.mode === 'simple'; const fsMode = st.opts && st.opts.mode === 'full'; const BC = DH.getBassColor ? DH.getBassColor() : '#ff4d7a'; const voiceCol = n => DH.voiceColorOfNote ? DH.voiceColorOfNote(n) : ACC;
+    txt(fsMode ? 'FINGERSTYLE' : 'SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt(bassMode ? 'BAIXO' : fsMode ? '3 VOZES' : 'ACORDES', X + w - 20 * S, Y + 27 * S, 15, bassMode ? BC : ACC, 700, 'right');
     try { g.letterSpacing = '0px'; } catch (e) { }
     const capoNow = st.arr ? st.arr.capo : 0;
     txt(capoNow ? 'CAPOTRASTE · casa ' + capoNow : '@digitahinos', X + w / 2, Y + 27 * S, capoNow ? 16 : 17, capoNow ? ACC : '#c9ced8', capoNow ? 800 : 400);
@@ -266,9 +265,9 @@
       const fDim = fsMode && DH.voiceDim ? DH.voiceDim(ev.n) : 1; // voz não destacada: transparente
       const prevDim = fsMode && !cur && !past ? .42 : 1; // prévia/próxima: discreta; tocando: destaque
       g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1) * fDim * prevDim;
-      if (cur) { g.strokeStyle = fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
+      if (cur) { g.strokeStyle = fsMode ? voiceCol(ev.n) : isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
-      txt(String(ev.n.f), px, py + S, 25, fsMode && RH[rhOf(ev.n)] ? (cur ? RH[rhOf(ev.n)].col : DH.desatColor(RH[rhOf(ev.n)].col)) : isBass ? BC : cur ? ACC : '#fff', 700);
+      txt(String(ev.n.f), px, py + S, 25, fsMode ? (cur ? voiceCol(ev.n) : DH.desatColor(voiceCol(ev.n))) : isBass ? BC : cur ? ACC : '#fff', 700);
       if (!fsMode && !isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
     }
     if (lyrOn) { const lt = lyricTimeline(); g.globalAlpha = k;
@@ -288,7 +287,7 @@
   fb.draw = (function (orig) { return function (n) { if ($('#leftHand').value === 'off') { const keep = this.fing.map(f => f.a); this.fing.forEach(f => f.a = 0); orig.call(this, n); this.fing.forEach((f, i) => f.a = keep[i]); } else orig.call(this, n); }; })(fb.draw);
 
   /* ---------- eventos de UI ---------- */
-  $('#fretboard').addEventListener('click', ev => { // seletor de voz do fingerstyle (abaixo da legenda de cores)
+  $('#fretboard').addEventListener('click', ev => { // legenda clicável das cores por voz do fingerstyle
     if (!st.opts || st.opts.mode !== 'full' || !fb.voiceHit || !DH.setVoiceSolo) return;
     const cv = $('#fretboard'), r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
     const k = fb.voiceHit((ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height);

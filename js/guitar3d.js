@@ -24,37 +24,37 @@
     return ACC;
   };
   DH.getAccent = () => ACC;
-  /* cor do baixo: a mais distante da cor do solo, para destacar sempre */
-  const BASS_PALETTE = ['#ff4d7a', '#2f9bff', '#f2b233', '#a56bff', '#19c98a', '#ff7a1a'];
+  /* Cores POR VOZ no fingerstyle (pedido de W; cor por dedo confundia):
+     soprano = cor de destaque escolhida; baixo e acompanhamento = as duas
+     cores da paleta mais distantes dela e entre si, para destacar sempre.
+     Bolinhas, marcadores, tablatura e legenda usam a cor da voz da nota. */
+  const VOICE_PALETTE = ['#ff4d7a', '#2f9bff', '#f2b233', '#a56bff', '#19c98a', '#ff7a1a'];
   const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  function bassColor() {
-    const a = hexRgb(ACC); let best = BASS_PALETTE[0], bd = -1;
-    for (const h of BASS_PALETTE) { const c = hexRgb(h); const d = (c[0]-a[0])**2 + (c[1]-a[1])**2 + (c[2]-a[2])**2; if (d > bd) { bd = d; best = h; } }
-    return best;
+  const dist2 = (a, b) => { const x = hexRgb(a), y = hexRgb(b); return (x[0]-y[0])**2 + (x[1]-y[1])**2 + (x[2]-y[2])**2; };
+  function voiceColors() {
+    // preferência fixa p/ reconhecer: baixo rosa, acompanhamento azul;
+    // só troca se a cor de destaque do soprano ficar perto demais de uma delas
+    const pick = (pref, taken) => dist2(pref, ACC) > 9000 && !taken.includes(pref) ? pref
+      : VOICE_PALETTE.filter(h => !taken.includes(h))
+          .reduce((a, b) => Math.min(dist2(b, ACC), ...taken.map(x => dist2(b, x))) > Math.min(dist2(a, ACC), ...taken.map(x => dist2(a, x))) ? b : a);
+    const bass = pick('#ff4d7a', []);
+    const inner = pick('#2f9bff', [bass]);
+    return { soprano: ACC, bass, inner };
   }
-  DH.getBassColor = bassColor;
-  /* mão direita do fingerstyle: p polegar (cordas graves), i indicador, m médio, a anelar */
-  const RH_FINGERS = [
-    { name: 'p', label: 'polegar', col: '#ff4d7a' },
-    { name: 'i', label: 'indicador', col: '#2f9bff' },
-    { name: 'm', label: 'médio', col: '#f2b233' },
-    { name: 'a', label: 'anelar', col: '#a56bff' }];
-  DH.RH_FINGERS = RH_FINGERS;
-  const rhOf = n => n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3;
-  DH.rhOfNote = rhOf;
-  /* Voz destacada no fingerstyle (seletor abaixo da legenda de cores):
-     Baixo / Soprano / Acompanhamento — independente do dedo da mão direita
-     (o soprano se divide entre i/m/a, então destacar por dedo não servia).
-     Só a voz escolhida fica destacada (braço/tablatura/bolinha) e com som
-     evidente; as outras duas ficam transparentes e com som mais baixo.
-     Pressionar de novo volta todas. A legenda p/i/m/a é só legenda. */
+  DH.voiceColor = key => voiceColors()[key] || ACC;
+  DH.getBassColor = () => voiceColors().bass;
+  /* Voz destacada no fingerstyle (legenda clicável das cores por voz):
+     Baixo / Soprano / Acompanhamento. Só a voz escolhida fica destacada
+     (braço/tablatura/bolinha) e com som evidente; as outras duas ficam
+     transparentes e com som mais baixo. Pressionar de novo volta todas. */
   const VOICE_FILTERS = [
-    { key: 'bass', label: 'Baixo', col: '#ff4d7a' },
-    { key: 'soprano', label: 'Soprano', col: null }, // cor de destaque atual
-    { key: 'inner', label: 'Acompanhamento', col: '#2f9bff' }];
+    { key: 'soprano', label: 'Soprano' },
+    { key: 'bass', label: 'Baixo' },
+    { key: 'inner', label: 'Acompanhamento' }];
   DH.VOICE_FILTERS = VOICE_FILTERS;
   const voiceOf = n => !n ? null : n.role === 'bass' ? 'bass' : isSolo(n) ? 'soprano' : 'inner';
   DH.voiceOfNote = voiceOf;
+  DH.voiceColorOfNote = n => DH.voiceColor(voiceOf(n));
   let VOICE_SOLO = null;
   DH.getVoiceSolo = () => VOICE_SOLO;
   DH.setVoiceSolo = k => { VOICE_SOLO = VOICE_FILTERS.some(v => v.key === k) ? k : null; return VOICE_SOLO; };
@@ -64,11 +64,11 @@
   DH.desatColor = (hex, amt) => { const c = hexRgb(hex), g = Math.round(.299 * c[0] + .587 * c[1] + .114 * c[2]);
     const m = c.map(v => Math.round(v + (g - v) * (amt === undefined ? .72 : amt)));
     return 'rgb(' + m.join(',') + ')'; };
-  const rhRgb = k => hexRgb(RH_FINGERS[k].col).join(',');
-  const rhLight = k => hexRgb(RH_FINGERS[k].col).map(v => Math.round(v + (255 - v) * .6)).join(',');
-  const bassRgb = () => hexRgb(bassColor()).join(',');
-  const bassLight = () => hexRgb(bassColor()).map(v => Math.round(v + (255 - v) * .6)).join(',');
-  const bassVec = () => hexRgb(bassColor()).map(v => v / 255);
+  const voiceRgb = key => hexRgb(DH.voiceColor(key)).join(',');
+  const voiceLight = key => hexRgb(DH.voiceColor(key)).map(v => Math.round(v + (255 - v) * .6)).join(',');
+  const bassRgb = () => hexRgb(DH.voiceColor('bass')).join(',');
+  const bassLight = () => hexRgb(DH.voiceColor('bass')).map(v => Math.round(v + (255 - v) * .6)).join(',');
+  const bassVec = () => hexRgb(DH.voiceColor('bass')).map(v => v / 255);
 
   /* ---------- matemática / geometria (do projeto 3D) ---------- */
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
@@ -102,9 +102,9 @@
     setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.mode = opts.mode || 'sacordes';
       // baixo só anima no modo solo + tônica/baixo; nos acordes ao fundo segue invisível
       this.bass = this.mode === 'simple' ? this.notes.filter(n => n.role === 'bass') : [];
-      // fingerstyle: TODAS as notas animam, repartidas pelos 4 dedos da mão direita
-      this.finger = this.mode === 'full' ? [[], [], [], []] : null;
-      if (this.finger) for (const n of this.notes) this.finger[rhOf(n)].push(n);
+      // fingerstyle: TODAS as notas animam, repartidas pelas 3 vozes (cor por voz)
+      this.finger = this.mode === 'full' ? VOICE_FILTERS.map(v => ({ key: v.key, list: [] })) : null;
+      if (this.finger) for (const n of this.notes) this.finger.find(v => v.key === voiceOf(n)).list.push(n);
       this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0; this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
@@ -315,16 +315,16 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       const bn = this.bass[bi], bnx = this.bass[bi + 1];
       const glowB = [0, 0, 0, 0, 0, 0]; let ben = 0, bage = 0;
       if (bn) { bage = (now - bn.t) * this.spb; ben = bage < Math.max(bn.hold, .3) * this.spb + .25 ? Math.exp(-bage * .9) : 0; glowB[bn.s] = .75 * ben; }
-      const BC = bassColor(), BRGB = bassRgb(), BLIGHT = bassLight();
-      // fingerstyle: nota atual/próxima de CADA dedo da mão direita
+      const BC = DH.voiceColor('bass'), BRGB = bassRgb(), BLIGHT = bassLight();
+      // fingerstyle: nota atual/próxima de CADA voz (soprano/baixo/acompanhamento)
       this.fstate = null;
-      if (this.finger) { this.fstate = this.finger.map((list, fk) => {
+      if (this.finger) { this.fstate = this.finger.map(({ key, list }) => {
         let j = -1; while (j + 1 < list.length && list[j + 1].t <= now + 1e-6) j++;
         const cur = list[j], nxt = list[j + 1];
         const a2 = cur ? (now - cur.t) * this.spb : 9;
         const e2 = cur && a2 < Math.max(cur.hold, .3) * this.spb + .25 ? Math.exp(-a2 * .9) : 0;
         if (cur && e2 > 0) glow[cur.s] = Math.max(glow[cur.s], .75 * e2 * DH.voiceDim(cur));
-        return { list, j, cur, nxt, age: a2, en: e2 }; }); }
+        return { key, list, j, cur, nxt, age: a2, en: e2 }; }); }
       const fT = this.focusAt(now), dtc = clamp(dt || .016, .001, .05);
       if (this.camFocus == null || u < .98) { this.camFocus = fT; this.camVel = 0; this.camSpan = this.spanTarget || 0; }
       else { const om = 3.2, e = Math.exp(-om * dtc); // mola criticamente amortecida: zoom natural, contínuo, sem tranco
@@ -371,7 +371,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         g.addColorStop(0, `rgba(${rgb},${.6 * e})`); g.addColorStop(1, `rgba(${rgb},0)`); x2.fillStyle = g; x2.fillRect(p[0] - 90 * S, p[1] - 90 * S, 180 * S, 180 * S);
         const rp = (a * 1.6) % 1; if (a < .62) { x2.strokeStyle = `rgba(${light},${1 - a / .62})`; x2.lineWidth = 3 * S; x2.beginPath(); x2.ellipse(p[0], p[1], (24 + rp * 42) * S, (24 + rp * 42) * .7 * S, -.15, 0, 7); x2.stroke(); }
       };
-      if (this.fstate) this.fstate.forEach((f, k) => stringGlow(f.cur, f.en * DH.voiceDim(f.cur), f.age, RH_FINGERS[k].col, rhRgb(k), rhLight(k)));
+      if (this.fstate) this.fstate.forEach(f => stringGlow(f.cur, f.en * DH.voiceDim(f.cur), f.age, DH.voiceColor(f.key), voiceRgb(f.key), voiceLight(f.key)));
       else { stringGlow(bn, ben, bage, BC, BRGB, BLIGHT); // corda do baixo, na cor dele
         stringGlow(n, en, age, ACC, RGB, LIGHT); }
       x2.restore();
@@ -381,27 +381,23 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         if (isCapo) { x2.save(); x2.strokeStyle = ACC; x2.lineWidth = 3 * S; x2.beginPath(); x2.arc(p[0], p[1], 26 * S, 0, 7); x2.stroke(); x2.restore(); }
         txt(k, p[0], p[1], on || onB || isCapo ? 40 : 31, on || isCapo ? ACC : onB ? BC : (this.capo && k < this.capo ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.55)'), 700); }
       x2.restore();
-      // FINGERSTYLE: marcadores de todas as notas, cor = dedo da mão direita (p/i/m/a)
+      // FINGERSTYLE: marcadores de todas as notas, cor = voz (soprano/baixo/acompanhamento)
       if (this.fstate) {
         const fseen = new Set(), flist = [];
-        this.fstate.forEach((f, k) => {
-          if (f.cur && f.en > .05) { flist.push([f.cur, k, true]); fseen.add(k + ':' + f.cur.s + '_' + f.cur.f); }
+        this.fstate.forEach(f => {
+          if (f.cur && f.en > .05) { flist.push([f.cur, f.key, true]); fseen.add(f.key + ':' + f.cur.s + '_' + f.cur.f); }
           for (let j = f.j + 1; j < f.list.length && (f.list[j].t - now) * this.spb < 4.5; j++) {
-            const mm = f.list[j], key = k + ':' + mm.s + '_' + mm.f;
-            if (!fseen.has(key)) { fseen.add(key); flist.push([mm, k, false, (mm.t - now) * this.spb]); } }
+            const mm = f.list[j], key = f.key + ':' + mm.s + '_' + mm.f;
+            if (!fseen.has(key)) { fseen.add(key); flist.push([mm, f.key, false, (mm.t - now) * this.spb]); } }
         });
-        for (const [mm, k, on, d] of flist.reverse()) {
-          const col = RH_FINGERS[k].col, colPrev = DH.desatColor(col), p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
+        for (const [mm, vkey, on, d] of flist.reverse()) {
+          const col = DH.voiceColor(vkey), colPrev = DH.desatColor(col), p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
           // próxima nota = prévia discreta (transparente e dessaturada); tocando = destaque cheio
           x2.globalAlpha = (on ? 1 : .40 * clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1) * DH.voiceDim(mm);
           x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7);
           x2.fillStyle = on ? col : '#10131a'; x2.fill(); x2.lineWidth = (on ? 3 : 2) * S; x2.strokeStyle = on ? '#fff' : colPrev; x2.stroke();
           x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0);
           txt(mm.f, 0, 0, 22 * s / S, on ? '#10131a' : colPrev, 800); x2.restore();
-          // letrinha do dedo (p/i/m/a) no canto do marcador
-          x2.beginPath(); x2.arc(p[0] + 20 * s, p[1] - 15 * s, 10 * s, 0, 7); x2.fillStyle = on ? col : colPrev; x2.fill();
-          x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
-          txt(RH_FINGERS[k].name, p[0] + 20 * s, p[1] - 15 * s + 1, 13 * s / S, '#10131a', 800);
           x2.globalAlpha = 1;
         }
       }
@@ -445,7 +441,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         if (letter) txt(letter, hp[0], hp[1] + S, 12, '#10131a', 800);
         x2.restore();
       };
-      if (this.fstate) this.fstate.forEach((f, k) => ball(f.cur, f.nxt, RH_FINGERS[k].col, rhLight(k), RH_FINGERS[k].col, '#fff', .8, RH_FINGERS[k].name, DH.voiceDim(f.nxt) * .82)); // 4 bolinhas: p i m a
+      if (this.fstate) this.fstate.forEach(f => ball(f.cur, f.nxt, DH.voiceColor(f.key), voiceLight(f.key), DH.voiceColor(f.key), '#fff', .8, null, DH.voiceDim(f.nxt) * .82)); // 3 bolinhas: uma por voz
       else { ball(bn, bnx, BC, BLIGHT, BC, '#fff', .8); // bolinha do baixo, na cor dele
         ball(n, nx, '#fff', LIGHT, '#fff', null, .55); } // bolinha do solo, branca como sempre
       x2.fillStyle = this.vig; x2.fillRect(0, 0, W, H);
@@ -467,46 +463,32 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         x2.fillStyle = ACC; x2.beginPath(); x2.arc(p[0], p[1], 6 * S, 0, 7); x2.fill();
         txt(label, px + pw / 2, py + ph / 2 + S, 21, '#fff', 800); x2.restore();
       }
-      // legenda dos dedos da mão direita (fingerstyle) — só legenda, sem clique:
-      // as cores dizem qual dedo toca; quem destaca é o seletor de voz abaixo
+      // legenda clicável das cores POR VOZ (fingerstyle): soprano, baixo e
+      // acompanhamento, cada um na sua cor; tocar destaca só aquela voz
+      // (braço/tablatura/bolinha e som evidente), de novo volta todas
       this.legendHits = null; this.voiceHits = null;
       if (this.mode === 'full' && (this.panelK || 0) > .5) {
-        const labels = RH_FINGERS.map(f => f.name + ' ' + f.label);
-        x2.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`;
-        const widths = labels.map(l => x2.measureText(l).width + 44 * S);
-        const total = widths.reduce((a, b) => a + b, 0) + 18 * S * 3;
-        let lx = (W - total) / 2; const ly = H * 1036 / 1280;
-        x2.save(); x2.beginPath(); x2.roundRect(lx - 18 * S, ly - 27 * S, total + 36 * S, 54 * S, 27 * S);
-        x2.fillStyle = 'rgba(10,12,16,.85)'; x2.fill(); x2.strokeStyle = 'rgba(255,255,255,.18)'; x2.lineWidth = 1.4 * S; x2.stroke();
-        RH_FINGERS.forEach((f, k) => {
-          x2.beginPath(); x2.arc(lx + 15 * S, ly, 14 * S, 0, 7); x2.fillStyle = f.col; x2.fill();
-          x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
-          txt(f.name, lx + 15 * S, ly + S, 16, '#10131a', 800);
-          txt(f.label, lx + 36 * S, ly + S, 20, '#fff', 700, 'left');
-          lx += widths[k] + 18 * S;
-        }); x2.restore();
-        // seletor menor, logo abaixo da legenda: destacar Baixo / Soprano /
-        // Acompanhamento (independente do dedo); de novo no mesmo volta todas
-        x2.font = `700 ${17 * S}px "DM Sans",system-ui,sans-serif`;
-        const vw = VOICE_FILTERS.map(v => x2.measureText(v.label).width + 34 * S);
+        x2.font = `700 ${19 * S}px "DM Sans",system-ui,sans-serif`;
+        const vw = VOICE_FILTERS.map(v => x2.measureText(v.label).width + 46 * S);
         const vtotal = vw.reduce((a, b) => a + b, 0) + 12 * S * 2;
-        let vx = (W - vtotal) / 2; const vy = H * 1104 / 1280;
+        let vx = (W - vtotal) / 2; const vy = H * 1070 / 1280;
         x2.save(); this.voiceHits = [];
         VOICE_FILTERS.forEach((v, k) => {
-          const col = v.col || ACC, sel = VOICE_SOLO === v.key, dim = VOICE_SOLO && !sel;
-          this.voiceHits.push({ key: v.key, x: vx, y: vy - 21 * S, w: vw[k], h: 42 * S });
-          x2.save(); x2.globalAlpha = dim ? .45 : 1;
-          x2.beginPath(); x2.roundRect(vx, vy - 21 * S, vw[k], 42 * S, 21 * S);
-          x2.fillStyle = sel ? col + '33' : 'rgba(10,12,16,.85)'; x2.fill();
-          x2.strokeStyle = sel ? col : 'rgba(255,255,255,.25)'; x2.lineWidth = (sel ? 2.4 : 1.4) * S; x2.stroke();
-          x2.beginPath(); x2.arc(vx + 17 * S, vy, 6 * S, 0, 7); x2.fillStyle = col; x2.fill();
-          txt(v.label, vx + 29 * S, vy + S, 17, sel ? col : '#fff', 700, 'left');
+          const col = DH.voiceColor(v.key), sel = VOICE_SOLO === v.key, dim = VOICE_SOLO && !sel;
+          this.voiceHits.push({ key: v.key, x: vx, y: vy - 26 * S, w: vw[k], h: 52 * S });
+          x2.save(); x2.globalAlpha = dim ? .4 : 1;
+          x2.beginPath(); x2.roundRect(vx, vy - 26 * S, vw[k], 52 * S, 26 * S);
+          x2.fillStyle = sel ? col + '33' : 'rgba(10,12,16,.88)'; x2.fill();
+          x2.strokeStyle = sel ? col : 'rgba(255,255,255,.25)'; x2.lineWidth = (sel ? 2.6 : 1.4) * S; x2.stroke();
+          x2.beginPath(); x2.arc(vx + 22 * S, vy, 11 * S, 0, 7); x2.fillStyle = col; x2.fill();
+          x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
+          txt(v.label, vx + 40 * S, vy + S, 19, sel ? col : '#fff', 700, 'left');
           x2.restore(); vx += vw[k] + 12 * S;
         }); x2.restore();
       }
       // marca d'água
       x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;
-      const wmY = this.mode === 'full' ? 958 : 1040; // no fingerstyle sobe p/ não ficar atrás da legenda/seletor
+      const wmY = this.mode === 'full' ? 990 : 1040; // no fingerstyle sobe p/ não ficar atrás da legenda de vozes
       x2.fillStyle = ACC; x2.beginPath(); x2.arc(44 * S, H * wmY/1280, 6 * S, 0, 7); x2.fill();
       txt('@digitahinos', 60 * S, H * (wmY + 1)/1280, 28, '#fff', 700, 'left'); x2.restore();
       // capa da abertura: título sobre o braço deitado (sem caixa, igual ao modelo)

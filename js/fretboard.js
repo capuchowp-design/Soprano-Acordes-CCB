@@ -7,6 +7,8 @@
   const DH = (G.DH = G.DH || {});
   const NAMES = ['Dó', 'Dó♯', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Lá♭', 'Lá', 'Si♭', 'Si'];
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // Acordes/baixo ao fundo são um SEGUNDO violão invisível: só o solo anima cordas, dedos e brilho.
+  const isSolo = n => n.role === 'melody' || n.role === 'solo';
   const now_s = () => (G.performance ? G.performance.now() : Date.now()) / 1000;
 
   /* ---- geometria (mm). d = distância à pestana (nut); x do mundo = -d (corpo à esquerda) ---- */
@@ -47,8 +49,8 @@
     }
     /** modos: full (inteiro), right (mão direita), left (mão esquerda), both (as duas mãos, tela dividida) */
     setCamMode(m) { m = m === 'follow' ? 'left' : m; this.camMode = ['full', 'right', 'left', 'both'].includes(m) ? m : 'full'; this.cams = null; }
-    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(n => n.role === 'melody' || n.role === 'solo'); this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
-      this.rhN = [[], [], [], []]; this.notes.forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
+    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(isSolo); this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
+      this.rhN = [[], [], [], []]; this.mel.forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
     startIntro(title, sub) { this.introT0 = now_s(); this.introTitle = title || ''; this.introSub = sub || ''; this.cams = null; }
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
     reset() { this.jump = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
@@ -76,8 +78,8 @@
       return { cx: -(dLo + dHi) / 2 + 30, cy: -3, s: sc, a: -2.32 };
     }
     update(now, dt, spb) {
-      this.spb = spb || 1; const N = this.notes;
-      while (this.idx < N.length && N[this.idx].t <= now + 1e-6) { const n = N[this.idx++]; if (now - n.t < 0.6) this.pluck(n.s, now, n.role === 'melody' || n.role === 'solo' ? .9 : .55); }
+      this.spb = spb || 1; const N = this.mel; // visual: acompanhamento nunca entra na animação
+      while (this.idx < N.length && N[this.idx].t <= now + 1e-6) { const n = N[this.idx++]; if (now - n.t < 0.6) this.pluck(n.s, now, .9); }
       const act = []; const lead = 0.14 / Math.max(.2, this.spb);
       for (const n of N) { if (n.t > now + 0.6) break; if (n.f > 0 && now >= n.t - lead && now < n.t + Math.max(n.hold, .3)) act.push(n); }
       const used = new Set();
@@ -131,8 +133,8 @@
         }
         this.lastMel = ci;
       }
-      const top = act.find(n => n.role === 'melody' || n.role === 'solo') || act[0] || null;
-      const last = [...N].reverse().find(n => n.t <= now + 1e-6 && (n.role === 'melody' || n.role === 'solo'));
+      const top = act[0] || null;
+      const last = [...N].reverse().find(n => n.t <= now + 1e-6);
       this.cur = last || top; this.draw(now);
     }
     /* ---------- desenho ---------- */
@@ -404,9 +406,7 @@
       }
       // mão esquerda (1 2 3 4)
       this.fing.forEach((f, k) => { if (v.k === 'left') return; if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
-      // acompanhamento (acordes) discreto
-      (this.act || []).forEach(n => { if (n.role === 'melody' || n.role === 'solo') return; const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) + D(capo + 1)) / 2;
-        x.save(); x.globalAlpha = .45; x.beginPath(); x.arc(-dp, SY(n.s, dp), clamp(7 / s, 4, 8), 0, 7); x.fillStyle = '#ffd9a8'; x.fill(); x.restore(); });
+      // Sem marcadores do acompanhamento: ele soa num segundo violão que não aparece.
       // digitações do soprano como nos prints: próximas em círculos pretos de borda branca,
       // a atual laranja brilhando com o número da casa grande laranja ao lado e a corda dourada
       if (v.k !== 'right' && !introWide) {

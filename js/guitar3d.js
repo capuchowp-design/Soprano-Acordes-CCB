@@ -41,6 +41,15 @@
     { name: 'a', label: 'anelar', col: '#a56bff' }];
   DH.RH_FINGERS = RH_FINGERS;
   const rhOf = n => n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3;
+  DH.rhOfNote = rhOf;
+  /* dedo destacado na legenda clicável (fingerstyle): -1 = todos.
+     Pressionar um dedo deixa só a cor dele destacada (braço/tablatura/bolinha)
+     e o som dele evidente; os demais ficam transparentes e com som mais baixo.
+     Pressionar de novo volta todos. */
+  let RH_SOLO = -1;
+  DH.getRhSolo = () => RH_SOLO;
+  DH.setRhSolo = k => { RH_SOLO = (k >= 0 && k <= 3) ? k : -1; return RH_SOLO; };
+  DH.rhDim = k => (RH_SOLO < 0 || RH_SOLO === k) ? 1 : 0.14; // alfa dos demais dedos
   const rhRgb = k => hexRgb(RH_FINGERS[k].col).join(',');
   const rhLight = k => hexRgb(RH_FINGERS[k].col).map(v => Math.round(v + (255 - v) * .6)).join(',');
   const bassRgb = () => hexRgb(bassColor()).join(',');
@@ -295,12 +304,12 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       const BC = bassColor(), BRGB = bassRgb(), BLIGHT = bassLight();
       // fingerstyle: nota atual/próxima de CADA dedo da mão direita
       this.fstate = null;
-      if (this.finger) { this.fstate = this.finger.map(list => {
+      if (this.finger) { this.fstate = this.finger.map((list, fk) => {
         let j = -1; while (j + 1 < list.length && list[j + 1].t <= now + 1e-6) j++;
         const cur = list[j], nxt = list[j + 1];
         const a2 = cur ? (now - cur.t) * this.spb : 9;
         const e2 = cur && a2 < Math.max(cur.hold, .3) * this.spb + .25 ? Math.exp(-a2 * .9) : 0;
-        if (cur && e2 > 0) glow[cur.s] = Math.max(glow[cur.s], .75 * e2);
+        if (cur && e2 > 0) glow[cur.s] = Math.max(glow[cur.s], .75 * e2 * DH.rhDim(fk));
         return { list, j, cur, nxt, age: a2, en: e2 }; }); }
       const fT = this.focusAt(now), dtc = clamp(dt || .016, .001, .05);
       if (this.camFocus == null || u < .98) { this.camFocus = fT; this.camVel = 0; this.camSpan = this.spanTarget || 0; }
@@ -348,7 +357,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         g.addColorStop(0, `rgba(${rgb},${.6 * e})`); g.addColorStop(1, `rgba(${rgb},0)`); x2.fillStyle = g; x2.fillRect(p[0] - 90 * S, p[1] - 90 * S, 180 * S, 180 * S);
         const rp = (a * 1.6) % 1; if (a < .62) { x2.strokeStyle = `rgba(${light},${1 - a / .62})`; x2.lineWidth = 3 * S; x2.beginPath(); x2.ellipse(p[0], p[1], (24 + rp * 42) * S, (24 + rp * 42) * .7 * S, -.15, 0, 7); x2.stroke(); }
       };
-      if (this.fstate) this.fstate.forEach((f, k) => stringGlow(f.cur, f.en, f.age, RH_FINGERS[k].col, rhRgb(k), rhLight(k)));
+      if (this.fstate) this.fstate.forEach((f, k) => stringGlow(f.cur, f.en * DH.rhDim(k), f.age, RH_FINGERS[k].col, rhRgb(k), rhLight(k)));
       else { stringGlow(bn, ben, bage, BC, BRGB, BLIGHT); // corda do baixo, na cor dele
         stringGlow(n, en, age, ACC, RGB, LIGHT); }
       x2.restore();
@@ -369,7 +378,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         });
         for (const [mm, k, on, d] of flist.reverse()) {
           const col = RH_FINGERS[k].col, p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
-          x2.globalAlpha = (on ? 1 : clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1);
+          x2.globalAlpha = (on ? 1 : clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1) * DH.rhDim(k);
           x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7);
           x2.fillStyle = on ? col : '#10131a'; x2.fill(); x2.lineWidth = 3 * S; x2.strokeStyle = on ? '#fff' : col; x2.stroke();
           x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0);
@@ -406,7 +415,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       }
       }
       // bolinhas de pingue-pongue: saltam da nota anterior e pousam quando o som toca
-      const ball = (cur, next, trailCol, shadowLight, fillCol, coreCol, durMax, letter) => {
+      const ball = (cur, next, trailCol, shadowLight, fillCol, coreCol, durMax, letter, alpha) => {
         if (!next || u <= .98) return;
         const a = cur || next, durB = clamp((next.t - (cur ? cur.t : next.t - .5 / this.spb)) * this.spb, .2, durMax);
         const uu = clamp(((now - next.t) * this.spb + durB) / durB, 0, 1);
@@ -414,14 +423,14 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         const A = this.notePos(a), Bp = this.notePos(next);
         const pt = v => { const e = ease(v); const p = add(mul(A, 1 - e), mul(Bp, e)); p[1] += Math.sin(Math.PI * v) * (1.6 + Math.hypot(...sub(Bp, A)) * .18); return this.project(p); };
         const tail = Math.max(0, uu - .4);
-        x2.save(); x2.shadowColor = `rgb(${shadowLight})`; x2.shadowBlur = 12 * S; x2.lineCap = 'round';
+        x2.save(); x2.globalAlpha = alpha === undefined ? 1 : alpha; x2.shadowColor = `rgb(${shadowLight})`; x2.shadowBlur = 12 * S; x2.lineCap = 'round';
         for (let k = 0; k < 24; k++) { const p = pt(tail + (uu - tail) * k / 24), qq = pt(tail + (uu - tail) * (k + 1) / 24); x2.strokeStyle = trailCol; x2.lineWidth = (1.5 + 10 * k / 24) * S; x2.beginPath(); x2.moveTo(p[0], p[1]); x2.lineTo(qq[0], qq[1]); x2.stroke(); }
         const hp = pt(uu); x2.fillStyle = fillCol; x2.beginPath(); x2.arc(hp[0], hp[1], 9 * S, 0, 7); x2.fill();
         if (coreCol) { x2.fillStyle = coreCol; x2.beginPath(); x2.arc(hp[0] - 2.5 * S, hp[1] - 2.5 * S, 3.5 * S, 0, 7); x2.fill(); }
         if (letter) txt(letter, hp[0], hp[1] + S, 12, '#10131a', 800);
         x2.restore();
       };
-      if (this.fstate) this.fstate.forEach((f, k) => ball(f.cur, f.nxt, RH_FINGERS[k].col, rhLight(k), RH_FINGERS[k].col, '#fff', .8, RH_FINGERS[k].name)); // 4 bolinhas: p i m a
+      if (this.fstate) this.fstate.forEach((f, k) => ball(f.cur, f.nxt, RH_FINGERS[k].col, rhLight(k), RH_FINGERS[k].col, '#fff', .8, RH_FINGERS[k].name, DH.rhDim(k))); // 4 bolinhas: p i m a
       else { ball(bn, bnx, BC, BLIGHT, BC, '#fff', .8); // bolinha do baixo, na cor dele
         ball(n, nx, '#fff', LIGHT, '#fff', null, .55); } // bolinha do solo, branca como sempre
       x2.fillStyle = this.vig; x2.fillRect(0, 0, W, H);
@@ -443,7 +452,9 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         x2.fillStyle = ACC; x2.beginPath(); x2.arc(p[0], p[1], 6 * S, 0, 7); x2.fill();
         txt(label, px + pw / 2, py + ph / 2 + S, 21, '#fff', 800); x2.restore();
       }
-      // legenda dos dedos da mão direita (fingerstyle)
+      // legenda dos dedos da mão direita (fingerstyle) — CLICÁVEL:
+      // pressionar um dedo destaca só ele; pressionar de novo volta todos
+      this.legendHits = null;
       if (this.mode === 'full' && (this.panelK || 0) > .5) {
         const labels = RH_FINGERS.map(f => f.name + ' ' + f.label);
         x2.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`;
@@ -452,11 +463,18 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         let lx = (W - total) / 2; const ly = H * 1108 / 1280;
         x2.save(); x2.beginPath(); x2.roundRect(lx - 18 * S, ly - 27 * S, total + 36 * S, 54 * S, 27 * S);
         x2.fillStyle = 'rgba(10,12,16,.85)'; x2.fill(); x2.strokeStyle = 'rgba(255,255,255,.18)'; x2.lineWidth = 1.4 * S; x2.stroke();
+        this.legendHits = [];
         RH_FINGERS.forEach((f, k) => {
+          const sel = RH_SOLO === k, dim = RH_SOLO >= 0 && !sel;
+          this.legendHits.push({ k, x: lx - 8 * S, y: ly - 27 * S, w: widths[k] + 16 * S, h: 54 * S });
+          if (sel) { x2.save(); x2.beginPath(); x2.roundRect(lx - 8 * S, ly - 23 * S, widths[k] + 16 * S, 46 * S, 23 * S);
+            x2.fillStyle = f.col + '33'; x2.fill(); x2.strokeStyle = f.col; x2.lineWidth = 2.4 * S; x2.stroke(); x2.restore(); }
+          x2.save(); x2.globalAlpha = dim ? .38 : 1;
           x2.beginPath(); x2.arc(lx + 15 * S, ly, 14 * S, 0, 7); x2.fillStyle = f.col; x2.fill();
           x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
           txt(f.name, lx + 15 * S, ly + S, 16, '#10131a', 800);
-          txt(f.label, lx + 36 * S, ly + S, 20, '#fff', 700, 'left');
+          txt(f.label, lx + 36 * S, ly + S, 20, sel ? f.col : '#fff', 700, 'left');
+          x2.restore();
           lx += widths[k] + 18 * S;
         }); x2.restore();
       }
@@ -485,6 +503,11 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         if (this.introSub) txt(this.introSub, W / 2, y0 + (lines.length - 1) * lh + lh * .72 + 102 * S, 24, ACC, 600);
         x2.restore();
       }
+    }
+    legendHit(px, py) { // toque na legenda dos dedos -> índice 0-3, ou -1 fora dela
+      if (!this.legendHits) return -1;
+      for (const h of this.legendHits) if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) return h.k;
+      return -1;
     }
     draw() { /* compatibilidade: update() já desenha */ }
   }

@@ -99,7 +99,11 @@
     voice(ctx, out, voices, n, when, e) {
       const entry = this.cache.get(this.key(n)); if (!entry) return null;
       const lead = n.role === 'melody' || n.role === 'solo'; const rnd = Math.random;
-      const vel = (lead ? .95 : n.role === 'bass' ? .8 : .52) * (0.92 + rnd() * .14) * (entry.sampled ? SAMPLE_GAIN : 1);
+      // fingerstyle com dedo destacado na legenda: som dele evidente, demais mais baixo
+      let fingerGain = 1;
+      if (this.mode === 'full' && DH.getRhSolo && DH.getRhSolo() >= 0)
+        fingerGain = DH.rhOfNote(n) === DH.getRhSolo() ? 1.35 : 0.16;
+      const vel = (lead ? .95 : n.role === 'bass' ? .8 : .52) * (0.92 + rnd() * .14) * (entry.sampled ? SAMPLE_GAIN : 1) * fingerGain;
       // dedilhado: ordem polegar → dedos, com micro-atrasos
       let off = 0; if (e) { const idx = this.ev_same(e); off = idx * 0.011; } off += (rnd() - .5) * .006;
       const t = when + Math.max(0, off);

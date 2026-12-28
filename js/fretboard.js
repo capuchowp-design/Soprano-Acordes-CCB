@@ -56,7 +56,9 @@
     introElapsed() { return this.introT0 ? now_s() - this.introT0 : 99; }
     reset() { this.jump = null; this.bidx = 0; this.ballB = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
     pluck(s, t, vel) {
-      const st = this.str[s]; st.amp = Math.min(1, .55 + vel * .7); st.rt0 = now_s(); st.freq = 8 + (5 - s) * .5;
+      const st = this.str[s]; const fk = s >= 3 ? 0 : s === 2 ? 1 : s === 1 ? 2 : 3;
+      const dim = this.mode === 'full' && DH.rhDim ? DH.rhDim(fk) : 1;
+      st.amp = Math.min(1, .55 + vel * .7) * dim; st.rt0 = now_s(); st.freq = 8 + (5 - s) * .5;
       const k = s >= 3 ? 0 : s === 2 ? 1 : s === 1 ? 2 : 3; this.rh[k].rt0 = now_s();
     }
     /* câmera */
@@ -420,7 +422,7 @@
       for (let k = 0; k < 4; k++) {
         const r = this.rh[k]; if (r.y === null) continue; const rr = clamp(9 / s, 6.2, 10);
         if (r.pulse > .02) { x.beginPath(); x.arc(-RH_D[k], r.y, rr * (1.15 + r.pulse * .9), 0, 7); x.lineWidth = Math.max(.8, rr * .12); x.strokeStyle = `rgba(255,255,255,${(.55 * r.pulse).toFixed(2)})`; x.stroke(); }
-        this.bubble(x, -RH_D[k], r.y, rr * (1 + .22 * r.pulse), RH_COL[k], RH_NAME[k], 1);
+        this.bubble(x, -RH_D[k], r.y, rr * (1 + .22 * r.pulse), RH_COL[k], RH_NAME[k], this.mode === 'full' && DH.rhDim ? DH.rhDim(k) : 1);
       }
       // mão esquerda (1 2 3 4)
       this.fing.forEach((f, k) => { if (v.k === 'left') return; if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
@@ -556,5 +558,35 @@
       x.fillStyle = '#14110c'; x.font = `800 ${(r * 1.18).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, px, py + r * .06); x.textBaseline = 'alphabetic'; x.restore();
     }
   }
+  const RH_LEG = [{ name: 'p', label: 'polegar', col: '#ff4d7a' }, { name: 'i', label: 'indicador', col: '#2f9bff' },
+    { name: 'm', label: 'médio', col: '#f2b233' }, { name: 'a', label: 'anelar', col: '#a56bff' }];
+  Fretboard.prototype.legendHit = function (px, py) {
+    if (!this.legendHits) return -1;
+    for (const h of this.legendHits) if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) return h.k;
+    return -1;
+  };
+  Fretboard.prototype.overlay = function () { // legenda clicável também na reserva 2D
+    this.legendHits = null; if (this.mode !== 'full') return;
+    const x = this.x, W = this.c.width, H = this.c.height, S = W / 720;
+    x.save(); x.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`; x.textBaseline = 'middle';
+    const widths = RH_LEG.map(f => x.measureText(f.name + ' ' + f.label).width + 44 * S);
+    const total = widths.reduce((a, b) => a + b, 0) + 18 * S * 3;
+    let lx = (W - total) / 2; const ly = H * 1108 / 1280, solo = DH.getRhSolo ? DH.getRhSolo() : -1;
+    x.beginPath(); if (x.roundRect) x.roundRect(lx - 18 * S, ly - 27 * S, total + 36 * S, 54 * S, 27 * S); else x.rect(lx - 18 * S, ly - 27 * S, total + 36 * S, 54 * S);
+    x.fillStyle = 'rgba(10,12,16,.85)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1.4 * S; x.stroke();
+    this.legendHits = [];
+    RH_LEG.forEach((f, k) => {
+      const sel = solo === k, dim = solo >= 0 && !sel;
+      this.legendHits.push({ k, x: lx - 8 * S, y: ly - 27 * S, w: widths[k] + 16 * S, h: 54 * S });
+      if (sel) { x.beginPath(); if (x.roundRect) x.roundRect(lx - 8 * S, ly - 23 * S, widths[k] + 16 * S, 46 * S, 23 * S); else x.rect(lx - 8 * S, ly - 23 * S, widths[k] + 16 * S, 46 * S);
+        x.fillStyle = f.col + '33'; x.fill(); x.strokeStyle = f.col; x.lineWidth = 2.4 * S; x.stroke(); }
+      x.save(); x.globalAlpha = dim ? .38 : 1;
+      x.beginPath(); x.arc(lx + 15 * S, ly, 14 * S, 0, 7); x.fillStyle = f.col; x.fill();
+      x.lineWidth = 1.6 * S; x.strokeStyle = '#fff'; x.stroke();
+      x.fillStyle = '#10131a'; x.font = `800 ${16 * S}px "DM Sans",system-ui,sans-serif`; x.textAlign = 'center'; x.fillText(f.name, lx + 15 * S, ly + S);
+      x.fillStyle = sel ? f.col : '#fff'; x.font = `700 ${20 * S}px "DM Sans",system-ui,sans-serif`; x.textAlign = 'left'; x.fillText(f.label, lx + 36 * S, ly + S);
+      x.restore(); lx += widths[k] + 18 * S;
+    }); x.restore();
+  };
   DH.Fretboard = Fretboard;
 })(typeof window !== 'undefined' ? window : globalThis);

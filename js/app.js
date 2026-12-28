@@ -74,7 +74,7 @@
       const arr = DH.arrange.build(st.sc, st.lines, st.har, o); st.arr = arr; st.opts = o;
       const single = ['S', 'A', 'T', 'B'].includes(o.mode); if (single) { arr.chords = []; arr.shapes = []; }
       updateBadges(arr, o); drawScoreAndChords(); fb.setNotes(arr.notes, { type: $('#guitar').value, capo: arr.capo, mode: o.mode });
-      player.setType($('#guitar').value); player.build(st.sc, arr.notes, st.order, st.sc.tempo, Number($('#speed').value) / 100);
+      player.mode = o.mode; if (o.mode !== 'full' && DH.setRhSolo) DH.setRhSolo(-1); player.setType($('#guitar').value); player.build(st.sc, arr.notes, st.order, st.sc.tempo, Number($('#speed').value) / 100);
       fb.resize(); frame(true); // tela do vídeo aparece já, enquanto o som prepara
       status('Preparando o som do violão…'); await player.prepare(arr.notes, p => status('Preparando o som do violão… ' + Math.round(p * 100) + '%')); status(info(arr, o));
       const beat = keepT ? player.entries.find(e => st.sc.measures[e.mi].start + st.sc.measures[e.mi].len > keepT) : null; player.seek(beat ? beat.tl0 + (keepT - st.sc.measures[beat.mi].start) : 0);
@@ -263,8 +263,9 @@
       const px = tx(ev.tl), py = sy(ev.n.s); if (px < X - 30 * S || px > X + w + 30 * S) continue;
       const key = ev.n.role + ':' + ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
       const cur = fsMode ? Math.abs(ev.tl - beat) < .26 : isBass ? ev === curBassEv : ev === curEv, past = ev.tl < beat - 1e-6;
-      g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1);
-      if (cur) { g.strokeStyle = isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
+      const fDim = fsMode && DH.rhDim ? DH.rhDim(rhOf(ev.n)) : 1; // dedo não destacado: transparente
+      g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1) * fDim;
+      if (cur) { g.strokeStyle = fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
       txt(String(ev.n.f), px, py + S, 25, fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : cur ? ACC : '#fff', 700);
       if (!fsMode && !isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
@@ -286,6 +287,17 @@
   fb.draw = (function (orig) { return function (n) { if ($('#leftHand').value === 'off') { const keep = this.fing.map(f => f.a); this.fing.forEach(f => f.a = 0); orig.call(this, n); this.fing.forEach((f, i) => f.a = keep[i]); } else orig.call(this, n); }; })(fb.draw);
 
   /* ---------- eventos de UI ---------- */
+  $('#fretboard').addEventListener('click', ev => { // legenda p/i/m/a clicável (fingerstyle)
+    if (!st.opts || st.opts.mode !== 'full' || !fb.legendHit || !DH.setRhSolo) return;
+    const cv = $('#fretboard'), r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
+    const k = fb.legendHit((ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height);
+    if (k < 0) return;
+    const now = DH.setRhSolo(DH.getRhSolo() === k ? -1 : k); // de novo no mesmo dedo: volta todos
+    const f = (DH.RH_FINGERS || [])[k];
+    status(now >= 0 ? 'Destacando só o ' + f.label + ' (' + f.name + '): os demais dedos ficam transparentes e com som mais baixo. Toque de novo para voltar todos.'
+                    : 'Todos os dedos destacados de novo (p i m a).');
+    frame(true);
+  });
   $('#playBtn').onclick = () => { if (player.playing) pause(); else play(); };
   $('#stopBtn').onclick = () => { pause(); player.seek(0); fb.reset(); frame(true); };
   $('#restartBtn').onclick = () => { const was = player.playing; player.seek(0); fb.reset(); frame(true); if (was) { /* continua */ } };

@@ -143,8 +143,13 @@
       // sombra no fundo
       x.save(); x.translate(14, 20); pathBody(0, 0, 1.005); x.fillStyle = 'rgba(0,0,0,.55)'; x.fill(); x.restore();
       // lateral da caixa (madeira escura) — dá a espessura 3D
-      for (let i = 10; i >= 1; i--) { pathBody(-i * 1.15, i * 1.55, 1); const t = i / 10; x.fillStyle = `rgb(${Math.round(58 - 26 * t)},${Math.round(34 - 15 * t)},${Math.round(17 - 7 * t)})`; x.fill(); }
-      pathBody(-11.5, 15.5, 1); x.strokeStyle = 'rgba(0,0,0,.65)'; x.lineWidth = 1.4; x.stroke();
+      { // lateral arredondada: silhueta única com degradê suave (sem degraus/quinas)
+        const lg = x.createLinearGradient(-700, -190, -480, 210);
+        lg.addColorStop(0, '#4a2c16'); lg.addColorStop(.45, '#33200f'); lg.addColorStop(.8, '#20130a'); lg.addColorStop(1, '#120b06');
+        x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 9; x.shadowOffsetX = -5; x.shadowOffsetY = 7;
+        pathBody(-11.5, 15.5, 1); x.fillStyle = lg; x.fill(); x.restore();
+        pathBody(-5.5, 7.5, 1); x.strokeStyle = 'rgba(255,214,160,.10)'; x.lineWidth = 5; x.lineJoin = 'round'; x.stroke();
+      }
       // tampo: sunburst âmbar no centro -> bordas escuras
       pathBody(0, 0, 1);
       const bg = x.createRadialGradient(-590, 0, 40, -590, 0, 330);
@@ -203,8 +208,23 @@
       const HS = .55; const headPath = (dx, dy) => { x.beginPath(); x.moveTo(dx, -hh(0) + dy); x.lineTo(158 * HS + dx, -hh(158) + dy); x.bezierCurveTo(182 * HS + dx, -hh(170) + dy, 196 * HS + dx, -22 + dy, 196 * HS + dx, dy); x.bezierCurveTo(196 * HS + dx, 22 + dy, 182 * HS + dx, hh(170) + dy, 158 * HS + dx, hh(158) + dy); x.lineTo(dx, hh(0) + dy); x.closePath(); };
       x.save(); x.translate(-4, 16); headPath(0, 0); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill(); x.restore();
       // parte de baixo da cabeça (underside): espessura visível abaixo da face
-      for (let i = 11; i >= 1; i--) { headPath(-i * .62, -i * .92); const u = i / 11; x.fillStyle = `rgb(${Math.round(64 - 34 * u)},${Math.round(42 - 22 * u)},${Math.round(26 - 14 * u)})`; x.fill(); }
-      headPath(-6.8, -10.1); x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineWidth = 1.2; x.stroke();
+      { // underside arredondado: degradê contínuo + borda macia (perfil curvo, sem degraus)
+        const ug = x.createLinearGradient(0, 34, -14, -52);
+        ug.addColorStop(0, '#151009'); ug.addColorStop(.45, '#2c1e12'); ug.addColorStop(.78, '#45301c'); ug.addColorStop(1, '#5a3f24');
+        x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 7; x.shadowOffsetX = -3; x.shadowOffsetY = -4;
+        headPath(-6.8, -10.1); x.fillStyle = ug; x.fill(); x.restore();
+        // brilho curvo acompanhando a barriga da cabeça
+        x.save(); x.lineCap = 'round'; x.shadowColor = 'rgba(255,205,150,.35)'; x.shadowBlur = 5;
+        x.beginPath(); x.moveTo(-5, -hh(0) - 7);
+        x.bezierCurveTo(38, -hh(90) - 10.5, 82, -hh(158) - 8, 102, -16);
+        x.strokeStyle = 'rgba(255,214,165,.28)'; x.lineWidth = 2.6; x.stroke(); x.restore();
+        // canto arredondado da cabeça junto à pestana (sem quina)
+        x.save(); x.translate(-3.5, -hh(0) - 5.5); x.rotate(.62);
+        const cg = x.createRadialGradient(-3, -3, 1, 0, 0, 12);
+        cg.addColorStop(0, '#5a3f24'); cg.addColorStop(.6, '#33220f'); cg.addColorStop(1, '#170f08');
+        x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 6;
+        x.beginPath(); x.ellipse(0, 0, 11.5, 7.2, 0, 0, 7); x.fillStyle = cg; x.fill(); x.restore();
+      }
       headPath(0, 0);
       const hg = x.createLinearGradient(0, -42, 60, 42); hg.addColorStop(0, '#241a12'); hg.addColorStop(.45, '#17110c'); hg.addColorStop(1, '#0c0906');
       x.fillStyle = hg; x.fill();
@@ -215,7 +235,7 @@
       hgl.addColorStop(0, 'rgba(255,240,210,0)'); hgl.addColorStop(.42, 'rgba(255,240,210,.07)'); hgl.addColorStop(.58, 'rgba(255,255,255,.04)'); hgl.addColorStop(1, 'rgba(255,240,210,0)');
       x.fillStyle = hgl; x.fillRect(-4, -46, 118, 92);
       x.restore();
-      headPath(0, 0); x.lineWidth = 1.1; x.strokeStyle = 'rgba(233,220,192,.75)'; x.stroke();
+      headPath(0, 0); x.lineWidth = 1.1; x.lineJoin = 'round'; x.strokeStyle = 'rgba(233,220,192,.42)'; x.stroke();
       headPath(0, 0); x.save(); x.translate(-3, 0); x.scale(.97, .94); x.lineWidth = 1; x.strokeStyle = 'rgba(233,220,192,.5)'; x.stroke(); x.restore();
       // braço (madeira) e espelho; a parte inferior 3D aparece SÓ do lado da câmera
       // (lado esquerdo da tela = borda -y do mundo), como no modelo
@@ -225,31 +245,42 @@
       for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 4);
       for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 4); x.closePath();
       x.fillStyle = 'rgba(0,0,0,.42)'; x.fill(); x.restore();
-      // lateral inferior em camadas (espessura do braço), do fundo escuro ao chanfro claro
-      for (let i = 8; i >= 1; i--) {
-        const ox = -i * .85, oy = -i * 1.3;
-        x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d + ox, py2 = -fbh(d) - 2 + oy; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
-        for (let d = L; d >= 0; d -= 20) x.lineTo(-d, -fbh(d) - 2); x.closePath();
-        const u = i / 8; x.fillStyle = `rgb(${Math.round(96 - 62 * u)},${Math.round(64 - 42 * u)},${Math.round(38 - 26 * u)})`; x.fill();
-      }
-      // veio da madeira correndo ao longo da lateral inferior
-      x.save(); x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d - 6.8, py2 = -fbh(d) - 12.4; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
-      for (let d = L; d >= 0; d -= 20) x.lineTo(-d, -fbh(d) - 2); x.closePath(); x.clip();
-      for (let k = 0; k < 5; k++) { x.strokeStyle = k % 2 ? 'rgba(0,0,0,.28)' : 'rgba(255,205,150,.13)'; x.lineWidth = .9;
-        x.beginPath(); for (let d = 0; d <= L; d += 23) { const px2 = -d - 1 - k * 1.35, py2 = -fbh(d) - 3.6 - k * 2; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); } x.stroke(); }
+      // lateral inferior ARREDONDADA (perfil em C): espessura aparente varia em curva
+      // suave ao longo do braço e o sombreamento é um degradê contínuo — sem degraus,
+      // sem quina dura entre o espelho e a parte de baixo.
+      const thick = d => 3 + 8.6 * Math.pow(Math.sin(Math.PI * (0.045 + 0.91 * Math.min(1, d / L))), 0.62);
+      const sideOuter = d => [-d - thick(d) * .52, -fbh(d) - 2 - thick(d)];
+      const sidePath = () => { x.beginPath();
+        let q = sideOuter(0); x.moveTo(q[0] + 6, q[1] + 3);
+        x.quadraticCurveTo(q[0] - 2, q[1] - 1, q[0], q[1]);           // entrada arredondada junto à pestana
+        for (let d = 14; d <= L; d += 14) { q = sideOuter(d); x.lineTo(q[0], q[1]); }
+        q = sideOuter(L); x.quadraticCurveTo(q[0] - 4, q[1] + thick(L) * .5, -L, -fbh(L) - 2); // saída arredondada
+        for (let d = L; d >= 0; d -= 14) x.lineTo(-d, -fbh(d) - 2);
+        x.closePath(); };
+      { const ng = x.createLinearGradient(0, -52, 0, -14);
+        ng.addColorStop(0, '#140d07'); ng.addColorStop(.38, '#2b1c10'); ng.addColorStop(.68, '#4a3018');
+        ng.addColorStop(.88, '#6b4826'); ng.addColorStop(1, '#7d5730');
+        x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 8; x.shadowOffsetX = -3; x.shadowOffsetY = -5;
+        sidePath(); x.fillStyle = ng; x.fill(); x.restore(); }
+      // veio discreto seguindo a curva do perfil
+      x.save(); sidePath(); x.clip();
+      for (const fr of [.3, .55, .8]) { x.strokeStyle = fr === .55 ? 'rgba(255,205,150,.10)' : 'rgba(0,0,0,.20)'; x.lineWidth = 1;
+        x.beginPath(); for (let d = 0; d <= L; d += 16) { const t = thick(d);
+          const px2 = -d - t * .52 * fr, py2 = -fbh(d) - 2 - t * fr; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); } x.stroke(); }
       x.restore();
-      // filete claro na quina entre o espelho e a lateral inferior
-      x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d, py2 = -fbh(d) - 2; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
-      x.strokeStyle = 'rgba(245,230,200,.85)'; x.lineWidth = 1.5; x.stroke();
-      // pontinhos laterais (side dots) sobre a lateral inferior
-      x.fillStyle = 'rgba(240,232,214,.95)';
-      for (const m of [3, 5, 7, 9, 12, 15, 17]) { const cd = (D(m - 1) + D(m)) / 2;
-        x.beginPath(); x.arc(-cd - 3.2, -fbh(cd) - 7.2, 1.7, 0, 7); x.fill(); }
+      // luz macia na transição espelho -> lateral (substitui o filete duro)
+      x.save(); x.lineCap = 'round'; x.shadowColor = 'rgba(255,220,170,.4)'; x.shadowBlur = 5;
+      x.beginPath(); for (let d = 0; d <= L; d += 16) { const px2 = -d - 1.2, py2 = -fbh(d) - 3.4; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
+      x.strokeStyle = 'rgba(245,230,200,.38)'; x.lineWidth = 2.4; x.stroke(); x.restore();
+      // pontinhos laterais (side dots) no meio da curva
+      x.fillStyle = 'rgba(240,232,214,.9)';
+      for (const m of [3, 5, 7, 9, 12, 15, 17]) { const cd = (D(m - 1) + D(m)) / 2, t = thick(cd);
+        x.beginPath(); x.arc(-cd - t * .26, -fbh(cd) - 2 - t * .5, 1.6, 0, 7); x.fill(); }
       x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
       x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); const rg = x.createLinearGradient(0, -30, 0, 30); rg.addColorStop(0, '#2b1c11'); rg.addColorStop(.55, '#20130b'); rg.addColorStop(1, '#150d07'); x.fillStyle = rg; x.fill();
       for (let gy = -26; gy <= 26; gy += 4.6) { x.strokeStyle = gy % 9 < 4.6 ? 'rgba(190,125,70,.05)' : 'rgba(90,55,28,.05)'; x.lineWidth = .8; x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
       const sheen = x.createLinearGradient(0, -fbh(120), 0, fbh(120)); sheen.addColorStop(0,'rgba(255,214,150,0)'); sheen.addColorStop(.38,'rgba(255,214,150,.025)'); sheen.addColorStop(.55,'rgba(255,240,205,.035)'); sheen.addColorStop(.75,'rgba(255,214,150,.02)'); sheen.addColorStop(1,'rgba(0,0,0,.18)'); x.beginPath(); x.moveTo(0,-fbh(0)); for(let d=0;d<=L;d+=20)x.lineTo(-d,-fbh(d)); for(let d=L;d>=0;d-=20)x.lineTo(-d,fbh(d)); x.closePath(); x.fillStyle=sheen; x.fill();
-      x.strokeStyle='rgba(245,230,200,.55)'; x.lineWidth=1.1; x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke(); x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=-fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke();
+      x.strokeStyle='rgba(245,230,200,.30)'; x.lineWidth=1.4; x.lineJoin='round'; x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke(); x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=-fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke();
       x.lineWidth = 1.5; x.strokeStyle = GOLD; x.stroke();
       // marcadores
       x.fillStyle = 'rgba(232,218,178,.85)';

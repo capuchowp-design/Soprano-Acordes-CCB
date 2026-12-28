@@ -1,7 +1,6 @@
 /* DigitaHinos — aplicação (interface) */
 (function () {
   'use strict';
-  const PIX_KEY = 'SUA-CHAVE-PIX-AQUI';
   const $ = s => document.querySelector(s);
   const DH = window.DH; const mod = (a, n) => ((a % n) + n) % n;
   const st = { catalog: [], cur: null, sc: null, lines: null, har: null, arr: null, order: [], capoAuto: 0, lay: null, prevCol: -1, onEls: [], raf: 0, lastFrame: 0, busy: false };
@@ -59,7 +58,8 @@
 
   /* ---------- arranjo ---------- */
   function currentOpts() {
-    const tr = Number($('#transpose').value); const mode = $('#mode').value;
+    const tr = Number($('#transpose').value); let mode = $('#mode').value;
+    if (window.DHPro && !DHPro.isPro() && !DHPro.isFreeMode(mode)) { mode = 'sacordes'; $('#mode').value = mode; }
     let capo = $('#capoSel').value; const chords = st.har.chords.map(c => Object.assign({}, c, { root: mod(c.root + tr, 12) }));
     const mel = st.lines.S.map(x => x.p + tr);
     const auto = DH.harmony.chooseCapo(chords, Math.min(...mel), Math.max(...mel)).capo; st.capoAuto = auto;
@@ -306,7 +306,10 @@
   $('#speed').oninput = e => { $('#speedVal').textContent = e.target.value + '%'; };
   $('#speed').onchange = () => rebuild(false);
   $('#volume').oninput = e => player.setVolume(Number(e.target.value) / 100);
-  ['mode', 'guitar', 'capoSel'].forEach(id => $('#' + id).addEventListener('change', () => { prefs[id] = $('#' + id).value; savePrefs(); rebuild(false); }));
+  ['guitar', 'capoSel'].forEach(id => $('#' + id).addEventListener('change', () => { prefs[id] = $('#' + id).value; savePrefs(); rebuild(false); }));
+  $('#mode').addEventListener('change', () => { const v = $('#mode').value;
+    if (window.DHPro && !DHPro.guard(v)) { $('#mode').value = DHPro.isFreeMode(prefs.mode) ? prefs.mode : 'sacordes'; return; }
+    prefs.mode = v; savePrefs(); rebuild(false); });
   $('#transpose').addEventListener('change', () => { prefs.transpose = $('#transpose').value; savePrefs(); rebuild(false); });
   const ekb = $('#easyKeyBtn'); if (ekb) ekb.onclick = () => { // transpor para o tom de execução mais fácil (acordes + alcance da melodia)
     if (!st.har) return; let best = null;
@@ -358,7 +361,7 @@
   $('#fileIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { loadScore(await f.arrayBuffer(), { title: f.name.replace(/\.(mxl|musicxml|xml)$/i, ''), user: true }); } catch (err) { status('Não foi possível ler o arquivo: ' + err.message); } e.target.value = ''; };
   $('#pdfBtn').onclick = () => window.print();
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $('#' + b.dataset.close).classList.remove('show'));
-  if(window.AndroidApp||location.hostname==='app.local'){const pb=$('#pixBtn');if(pb)pb.remove();const ib=$('#installBtn');if(ib)ib.remove();const pm=$('#pixModal');if(pm)pm.remove();}else $('#pixBtn').onclick = () => { $('#pixKey').textContent = PIX_KEY; $('#pixModal').classList.add('show'); }; const cp=$('#copyPix');if(cp)cp.onclick = () => navigator.clipboard && navigator.clipboard.writeText(PIX_KEY);
+  if(window.AndroidApp||location.hostname==='app.local'){const ib=$('#installBtn');if(ib)ib.remove();}
   /* ---------- exportar áudio (.wav) ---------- */
   let wavUrl = null;
   $('#wavBtn').onclick = async () => {
@@ -528,7 +531,7 @@
   // restaura preferências
   ['guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
   $('#verseMode').value = prefs.verseMode === 'full' ? 'full' : 'one'; // padrão: um verso só, como W grava
-  $('#mode').value = ['sacordes', 'sacordes_suave', 'simple', 'soponly', 'full'].includes(prefs.mode) ? prefs.mode : 'sacordes';
+  $('#mode').value = (['sacordes', 'sacordes_suave', 'simple', 'soponly', 'full'].includes(prefs.mode) && (!window.DHPro || DHPro.isPro() || DHPro.isFreeMode(prefs.mode))) ? prefs.mode : 'sacordes'; if (window.DHPro) DHPro.refresh();
   if (prefs.transpose !== undefined) $('#transpose').value = String(prefs.transpose);
   $('#screenMode').value = 'guitar'; $('#scoreStage').classList.add('hidden'); $('#chordBar').style.display = 'none';
   applyCam(prefs.camMode === 'follow' ? 'left' : (prefs.camMode || 'left'), false);

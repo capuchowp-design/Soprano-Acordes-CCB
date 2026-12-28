@@ -110,14 +110,9 @@
         B = builder(); const z0 = side * (edge + .65), z1 = side * (edge + 1.55); tube(B, [[px, -.45, z0], [px, -.45, z0 + side * .15], [px, -.45, z0 + side * .35], [px, -.45, z1 - side * .15], [px, -.45, z1]], i => [.2, .4, .5, .46, .26][i], 20); M(B, 2, chrome);
         const r = [.021, .026, .036, .047, .060, .072][s], col = wound ? (s > 2 ? [.62, .43, .27] : [.66, .50, .32]) : [.80, .80, .82];
         B = builder(); tube(B, [[px, .38, pz - side * .18], [-.14, .27, strZ(s, 0)]], r, 8); M(B, wound ? 3 : 2, col);
-        B = builder(); tube(B, [[-.14, .27, strZ(s, 0)], [0, .27, strZ(s, 0)], [XEND + 9, .34, strZ(s, XEND + 1)]], r, 10); M(B, wound ? 3 : 2, col, { str: s });
+        B = builder(); tube(B, [[-.14, .27, strZ(s, 0)], [0, .27, strZ(s, 0)], [XEND + 1, .34, strZ(s, XEND + 1)]], r, 10); M(B, wound ? 3 : 2, col, { str: s });
       }
-      // caixa/corpo (abertura: violão inteiro deitado) + boca + cavalete
-      { const B = builder(), poly = [];
-        const outline = [[17.5, -2.1], [20, -3.4], [23, -4.6], [26.5, -5.2], [29.5, -4.6], [31.5, -3.2], [33, -4.4], [36, -6.2], [39.5, -6.8], [42, -5.4], [43, -2.6], [43.2, 0], [43, 2.6], [42, 5.4], [39.5, 6.8], [36, 6.2], [33, 4.4], [31.5, 3.2], [29.5, 4.6], [26.5, 5.2], [23, 4.6], [20, 3.4], [17.5, 2.1]];
-        slab(B, outline, -2.6, -.18, .5); M(B, 1, [.17, .075, .032]);
-        disc(27.5, 0, 2.15, -.12, [.015, .01, .008], 0);
-        const B2 = builder(); slab(B2, [[34.6, -2.6], [36.2, -2.6], [36.2, 2.6], [34.6, 2.6]], -.18, .22, .12); M(B2, 1, [.05, .025, .015]); }
+      // sem caixa: igual ao modelo, praticamente só o braço grande
       // textura procedural de madeira
       const makeTex = (w, h, paint) => { const c = G.document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
@@ -192,22 +187,23 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
     /* câmera do modelo: abertura violão deitado → inclina/foca no braço;
        tocando, acompanha e aproxima nas notas (zoom nas casas altas) */
     camera(focus, u, drift) {
+      // parâmetros EXATOS do código modelo: capa (braço deitado) -> gira p/ diagonal
       const lerp = (a, b, k) => a + (b - a) * k, lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
-      const t = lerp3([13 + drift * .6, 0, 0], [focus, 0, 0], u);
-      const dir = nrm(lerp3([-.55 + drift * .05, .62, -.62], [.34, 1, .62], u)), dist = lerp(70 - drift * 2, 35, u);
+      const t = lerp3([2.5 + drift * .6, 0, 0], [focus, 0, 0], u);
+      const dir = nrm(lerp3([-.75 + drift * .05, .5, -.55], [.34, 1, .62], u)), dist = lerp(27 - drift, 35, u);
       let eye = add(t, mul(dir, dist));
       const fwd = nrm(sub(t, eye)), ref = Math.abs(fwd[2]) > .95 ? [1, 0, 0] : [0, 0, -1], r0 = nrm(cross(fwd, ref)), u0 = cross(r0, fwd);
       const ang = Math.atan2(dot([1, 0, 0], u0), dot([1, 0, 0], r0)), want = lerp(-118 + drift * 3, -53, u) * Math.PI / 180, roll = ang - want;
       const up = add(mul(u0, Math.cos(roll)), mul(r0, -Math.sin(roll))), right = cross(fwd, up);
       const tt = add(t, add(mul(up, lerp(1, 5.5, u)), mul(right, lerp(0, -.7, u))));
       this.EYE = add(tt, sub(eye, t)); this.FDIST = Math.hypot(...sub(t, eye)) - lerp(1.5, 0, u);
-      this.VP = mmul(persp(34 * Math.PI / 180, this.W / this.H, 1, 140), look(this.EYE, tt, up));
+      this.VP = mmul(persp(34 * Math.PI / 180, this.W / this.H, 1, 120), look(this.EYE, tt, up));
     }
     project(p) { const VP = this.VP, v = [0, 1, 2, 3].map(i => VP[i] * p[0] + VP[4 + i] * p[1] + VP[8 + i] * p[2] + VP[12 + i]); return [(v[0] / v[3] * .5 + .5) * this.W, (.5 - v[1] / v[3] * .5) * this.H, v[3]]; }
-    render3d(focus, glow, u, drift, gp, gamt) {
+    render3d(focus, glow, u, drift, gp, gamt) { const lerpC = (k, f) => 2 + (f - 1 - 2) * k;
       const gl = this.gl, W = this.W, H = this.H, U = (p, n) => gl.getUniformLocation(p, n);
-      this.camera(focus, u, drift); const c = 2 + (focus - 1 - 2) * u;
-      const SV = mmul(ortho(16, 1, 70), look(add([c, 0, 0], mul(nrm([-.35, .85, -.4]), 32)), [c, 0, 0], [1, 0, 0]));
+      this.camera(focus, u, drift); const c = lerpC(u, focus);
+      const SV = mmul(ortho(15, 1, 60), look(add([c, 0, 0], mul(nrm([-.35, .85, -.4]), 30)), [c, 0, 0], [1, 0, 0]));
       gl.enable(gl.DEPTH_TEST);
       for (const [p, f, w, h] of [[this.depth, this.fb, this.SM, this.SM], [this.main, this.msF, W, H]]) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, w, h); gl.useProgram(p); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -233,8 +229,8 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       this.spb = spb || 1; this.now = now; this.resize();
       const x2 = this.x, W = this.W, H = this.H;
       const intro = this.introElapsed();
-      const m = clamp((intro - .9) / 1.55, 0, 1), u = intro > 3 ? 1 : (m < .5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2);
-      const drift = clamp(intro / 1.2, 0, 1);
+      const m = clamp((intro - 1.4) / 1.05, 0, 1), u = intro > 3 ? 1 : (m < .5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2);
+      const drift = clamp(intro / 1.4, 0, 1);
       // nota atual / próxima: SÓ solo anima (acordes = segundo violão invisível)
       let i = -1; while (i + 1 < this.mel.length && this.mel[i + 1].t <= now + 1e-6) i++;
       const n = this.mel[i], nx = this.mel[i + 1];
@@ -293,8 +289,8 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       }
       const v = x2.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .68);
       v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); x2.fillStyle = v; x2.fillRect(0, 0, W, H);
-      // capa da abertura: título sobre o violão deitado
-      const coverA = clamp((2.4 - intro) / .7, 0, 1);
+      // capa da abertura: título sobre o braço deitado (sem caixa, igual ao modelo)
+      const coverA = clamp((1.8 - intro) / .4, 0, 1);
       if (this.introT0 && coverA > 0 && this.introTitle) {
         x2.save(); x2.globalAlpha = coverA;
         const g = x2.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(6,8,14,.55)'); g.addColorStop(.5, 'rgba(6,8,14,.72)'); g.addColorStop(1, 'rgba(6,8,14,.45)');
@@ -315,8 +311,8 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       }
       // marca d'água
       x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;
-      x2.fillStyle = ACC; x2.beginPath(); x2.arc(30 * S, H - 34 * S, 6 * S, 0, 7); x2.fill();
-      txt('@digitahinos', 46 * S, H - 33 * S, 28, '#fff', 700, 'left'); x2.restore();
+      x2.fillStyle = ACC; x2.beginPath(); x2.arc(30 * S, H * .845, 6 * S, 0, 7); x2.fill();
+      txt('@digitahinos', 46 * S, H * .845 + S, 28, '#fff', 700, 'left'); x2.restore();
     }
     draw() { /* compatibilidade: update() já desenha */ }
   }

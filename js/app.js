@@ -109,9 +109,9 @@
   /* ---------- reprodução / animação ---------- */
   let introTimer = 0, introRaf = 0;
   function play() { if (!st.arr) return; player.setVolume(Number($('#volume').value) / 100);
-    if (player.beat < 0.01 && !st.introDone) { // abertura: título + violão inteiro, câmera inclina p/ o braço, só então toca
+    if (player.beat < 0.01 && !st.introDone) { // abertura: título + braço deitado, câmera gira p/ a diagonal, só então toca
       st.introDone = true; $('#playBtn').textContent = 'Ⅱ'; setFsPlay('Ⅱ');
-      fb.startIntro(st.cur ? st.cur.title : '', st.cur && st.cur.n ? 'H I N O   ' + st.cur.n : 'S O P R A N O   E   A C O R D E S');
+      document.getElementById('guitarStage').classList.add('introOn'); setTimeout(()=>document.getElementById('guitarStage').classList.remove('introOn'),1900); fb.startIntro(st.cur ? st.cur.title : '', st.cur && st.cur.n ? 'H I N O   ' + st.cur.n : 'S O P R A N O   E   A C O R D E S');
       const t0 = performance.now(); let last = t0;
       const step = () => { const t = performance.now(); frame(true, Math.min(.1, (t - last) / 1000 || .016)); last = t;
         if (t - t0 < 2450 && introTimer) introRaf = requestAnimationFrame(step); };
@@ -119,7 +119,7 @@
       introRaf = requestAnimationFrame(step); return;
     }
     player.play(); $('#playBtn').textContent = 'Ⅱ'; setFsPlay('Ⅱ'); loop(); }
-  function pause() { if (introTimer) { clearTimeout(introTimer); introTimer = 0; cancelAnimationFrame(introRaf); st.introDone = false; fb.introT0 = 0; }
+  function pause() { document.getElementById('guitarStage').classList.remove('introOn'); if (introTimer) { clearTimeout(introTimer); introTimer = 0; cancelAnimationFrame(introRaf); st.introDone = false; fb.introT0 = 0; }
     if (player.playing) player.pause(); $('#playBtn').textContent = '▶'; setFsPlay('▶'); cancelAnimationFrame(st.raf); }
   player.onEnd = () => { $('#playBtn').textContent = '▶'; setFsPlay('▶'); frame(true); if (rec && !rec.ending) { rec.ending = true; rec.tail = setTimeout(() => stopRec(false), 1500); } };
   function loop() { cancelAnimationFrame(st.raf); const t = performance.now(); const dt = Math.min(.1, (t - st.lastFrame) / 1000 || .016); st.lastFrame = t; frame(false, dt); if (player.playing) st.raf = requestAnimationFrame(loop); }
@@ -303,7 +303,9 @@
     bg.addColorStop(0, '#2b2e37'); bg.addColorStop(.5, '#171a23'); bg.addColorStop(1, '#000');
     g.fillStyle = bg; g.fillRect(0, 0, W, Hh); g.textBaseline = 'alphabetic';
     // cartão do topo: SOLO / @digitahinos / ACORDES, título + acorde grande, tablatura
-    const cx = 56, cy = 62, cw = W - 112, ch = rec.top - 84;
+    const fbC0 = $('#fretboard');
+    try { g.drawImage(fbC0, 0, 0, W, Hh); } catch (e) { }
+    const cx = 56, cy = 96, cw = W - 112, ch = 322; const showCard = !(fb.introElapsed && fb.introElapsed() < 1.8); if (showCard) {
     g.beginPath(); if (g.roundRect) g.roundRect(cx, cy, cw, ch, 26); else g.rect(cx, cy, cw, ch);
     g.fillStyle = 'rgba(20,23,30,.95)'; g.fill(); g.strokeStyle = DH.getAccent(); g.lineWidth = 2.4; g.stroke();
     g.textAlign = 'left'; g.fillStyle = DH.getAccent(); g.font = '800 22px system-ui,sans-serif'; g.fillText('S O L O', cx + 24, cy + 40);
@@ -316,11 +318,7 @@
     g.textAlign = 'right'; g.fillStyle = DH.getAccent(); g.font = '900 50px system-ui,sans-serif';
     g.fillText(curChordName() || '—', cx + cw - 24, cy + 98);
     g.textAlign = 'left';
-    drawStrip(g, cx + 14, cy + 104, cw - 28, ch - 114);
-    const fbC = $('#fretboard');
-    g.save(); g.beginPath(); g.rect(0, rec.top, W, rec.nh); g.clip();
-    try { g.drawImage(fbC, 0, rec.top, W, rec.nh); } catch (e) { }
-    g.restore();
+    drawStrip(g, cx + 14, cy + 104, cw - 28, ch - 114); }
     const py = Hh - 58, pw = W - 56, pr = player.total ? Math.max(0, Math.min(1, player.beat / player.total)) : 0;
     g.fillStyle = '#333'; g.fillRect(28, py, pw, 8); g.fillStyle = DH.getAccent(); g.fillRect(28, py, Math.max(8, pw * pr), 8);
     g.fillStyle = '#cfcfcf'; g.font = '500 24px system-ui,sans-serif';

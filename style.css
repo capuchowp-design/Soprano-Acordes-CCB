@@ -111,3 +111,10 @@ body.reel .toolbar.discreet{opacity:.92}
 .reelStage .fsbar{position:relative;z-index:2}
 .topCard{transition:opacity .5s,transform .5s}
 .reelStage.introOn .topCard{opacity:0;transform:translateY(-46px);pointer-events:none}
+
+/* ===== v2.3: tela EXATA do modelo HTML (canvas 9:16, cartão dentro) ===== */
+body.reel .wrap{max-width:none}
+.reelStage{width:min(100%,405px,calc((100dvh - 130px)*.5625));min-width:240px;height:auto;aspect-ratio:9/16;margin:20px auto 0;border-radius:18px;background:#000}
+.topCard{display:none}
+.reelControls{position:absolute;left:0;right:0;bottom:0;z-index:3;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+body{font-family:"DM Sans",system-ui,sans-serif}

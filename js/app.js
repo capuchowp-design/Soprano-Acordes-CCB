@@ -111,11 +111,11 @@
   function play() { if (!st.arr) return; player.setVolume(Number($('#volume').value) / 100);
     if (player.beat < 0.01 && !st.introDone) { // abertura: título + braço deitado, câmera gira p/ a diagonal, só então toca
       st.introDone = true; $('#playBtn').textContent = 'Ⅱ'; setFsPlay('Ⅱ');
-      document.getElementById('guitarStage').classList.add('introOn'); setTimeout(()=>document.getElementById('guitarStage').classList.remove('introOn'),1900); fb.startIntro(st.cur ? st.cur.title : '', st.cur && st.cur.n ? 'H I N O   ' + st.cur.n : 'S O P R A N O   E   A C O R D E S');
+      document.getElementById('guitarStage').classList.add('introOn'); setTimeout(()=>document.getElementById('guitarStage').classList.remove('introOn'),4400); fb.startIntro(st.cur ? st.cur.title : '', '@digitahinos');
       const t0 = performance.now(); let last = t0;
       const step = () => { const t = performance.now(); frame(true, Math.min(.1, (t - last) / 1000 || .016)); last = t;
-        if (t - t0 < 2450 && introTimer) introRaf = requestAnimationFrame(step); };
-      introTimer = setTimeout(() => { introTimer = 0; cancelAnimationFrame(introRaf); if (st.arr) { player.play(); loop(); } }, 2450);
+        if (t - t0 < 5200 && introTimer) introRaf = requestAnimationFrame(step); };
+      introTimer = setTimeout(() => { introTimer = 0; cancelAnimationFrame(introRaf); if (st.arr) { player.play(); loop(); } }, 5200);
       introRaf = requestAnimationFrame(step); return;
     }
     player.play(); $('#playBtn').textContent = 'Ⅱ'; setFsPlay('Ⅱ'); loop(); }
@@ -135,7 +135,7 @@
       st.onEls.forEach(e => e.classList.remove('on')); st.onEls = [...document.querySelectorAll('.c' + c.mi + '_' + c.i)]; st.onEls.forEach(e => e.classList.add('on'));
       if (c.sys !== st.prevSys || force) { st.prevSys = c.sys; const wrap = $('#scoreWrap'); const want = Math.max(0, sy.top - 1.2 * sp); if (Math.abs(wrap.scrollTop - want) > 2) wrap.scrollTop = want; }
     }
-    fb.update(tw, dt || .016, player.spb); drawStripScreen();
+    fb.update(tw, dt || .016, player.spb); drawPanelCanvas(); if (fb.overlay) fb.overlay();
   }
 
   /* ---------- faixa contínua: só LETRA + TABLATURA, branco no preto ----------
@@ -194,6 +194,56 @@
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     drawStrip(cv.getContext('2d'), 0, 0, w, h);
+  }
+  /* Cartão EXATO do modelo HTML (720x1280): X56 Y96 w608 h322, tablatura
+     sy=Y+150+i*25, playhead X+170, 92px/s — só acrescenta a LETRA embaixo. */
+  function drawPanelCanvas() {
+    const cv = $('#fretboard'); if (!cv || !cv.width) return;
+    const k = fb.panelK === undefined ? 1 : fb.panelK; if (k <= 0) return;
+    const g = cv.getContext('2d'), W = cv.width, H = cv.height, S = W / 720, ACC = DH.getAccent();
+    const X = 56 * S, Y = 96 * (H / 1280), w = 608 * S, h = 322 * (H / 1280);
+    const txt = (t, px, py, size, color, weight = 600, align = 'center') => { g.font = weight + ' ' + size * S + 'px "DM Sans",system-ui,sans-serif'; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(t, px, py); };
+    g.save(); g.globalAlpha = k; g.translate(0, -(1 - k) * 60 * S);
+    g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 30 * S; g.shadowOffsetY = 12 * S;
+    g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.fillStyle = 'rgba(20,23,30,.95)'; g.fill(); g.restore();
+    g.strokeStyle = ACC + '88'; g.lineWidth = 1.5 * S; g.beginPath(); g.roundRect(X, Y, w, h, 22 * S); g.stroke();
+    g.beginPath(); g.moveTo(X, Y + 52 * S); g.lineTo(X + w, Y + 52 * S); g.stroke();
+    try { g.letterSpacing = (4 * S) + 'px'; } catch (e) { }
+    txt('SOLO', X + 24 * S, Y + 27 * S, 15, ACC, 700, 'left'); txt('ACORDES', X + w - 20 * S, Y + 27 * S, 15, ACC, 700, 'right');
+    try { g.letterSpacing = '0px'; } catch (e) { }
+    txt('@digitahinos', X + w / 2, Y + 27 * S, 17, '#c9ced8', 400);
+    const title = (st.cur && st.cur.title) || 'Soprano e Acordes CCB';
+    let ts = 34; g.font = '600 ' + ts * S + 'px "DM Sans",system-ui,sans-serif';
+    while (g.measureText(title).width > w - 190 * S && ts > 18) { ts--; g.font = '600 ' + ts * S + 'px "DM Sans",system-ui,sans-serif'; }
+    txt(title, X + 22 * S, Y + 86 * S, ts, '#fff', 600, 'left');
+    txt(curChordName() || '—', X + w - 24 * S, Y + 86 * S, 40, ACC, 700, 'right');
+    const beat = player.beat, spb = player.spb || 1;
+    const sy = i => Y + (150 + i * 25) * S, PH = X + 170 * S, SPS = 92 * S, tx = tl => PH + (tl - beat) * spb * SPS;
+    let curEv = null;
+    if (st.arr) for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue; if (ev.tl <= beat + 1e-6) curEv = ev; else break; }
+    g.save(); g.beginPath(); g.rect(X + 8 * S, Y + 110 * S, w - 16 * S, h - 116 * S); g.clip();
+    g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 1.2 * S;
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(X + 14 * S, sy(i)); g.lineTo(X + w - 14 * S, sy(i)); g.stroke(); }
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = S;
+    for (const e of player.entries) { const bx = tx(e.tl0) - 24 * S; g.beginPath(); g.moveTo(bx, sy(0)); g.lineTo(bx, sy(5)); g.stroke(); }
+    const lyrOn = $('#lyrics').value === 'on'; let lastLyX = -999; const seen = new Set();
+    if (st.arr) for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue;
+      const px = tx(ev.tl), py = sy(ev.n.s); if (px < X - 30 * S || px > X + w + 30 * S) continue;
+      const key = ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
+      const cur = ev === curEv, past = ev.tl < beat - 1e-6;
+      g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1);
+      if (cur) { g.strokeStyle = ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
+      g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
+      txt(String(ev.n.f), px, py + S, 25, cur ? ACC : '#fff', 700);
+      if (ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
+      const ly = ev.n.lyr || (ev.n.lyrs && ev.n.lyrs['1']);
+      if (lyrOn && ly && ly.text && px - lastLyX > 54 * S) { lastLyX = px; txt(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), px, Y + 302 * S, 21, cur ? '#fff' : 'rgba(255,255,255,.85)', 600); }
+    }
+    g.restore();
+    g.save(); g.shadowColor = ACC; g.shadowBlur = 14 * S; g.strokeStyle = ACC; g.lineWidth = 3 * S;
+    g.beginPath(); g.moveTo(PH, Y + 114 * S); g.lineTo(PH, Y + h - 12 * S); g.stroke(); g.restore();
+    g.restore();
+    const cc = $('#curChord'); if (cc) { const nm = curChordName(); if (cc.textContent !== nm) cc.textContent = nm || '—'; }
   }
   fb.draw = (function (orig) { return function (n) { if ($('#leftHand').value === 'off') { const keep = this.fing.map(f => f.a); this.fing.forEach(f => f.a = 0); orig.call(this, n); this.fing.forEach((f, i) => f.a = keep[i]); } else orig.call(this, n); }; })(fb.draw);
 
@@ -299,32 +349,8 @@
   function updateRecUi() { const b = $('#recordBtn'); if (b) { b.textContent = rec ? '■ Parar gravação' : '● Gravar'; b.classList.toggle('recording', !!rec); } }
   function drawRec() {
     if (!rec) return; const g = recC.getContext('2d'), W = recC.width, Hh = recC.height;
-    const bg = g.createRadialGradient(W * .7, Hh * .3, 60, W * .7, Hh * .3, Hh * .8);
-    bg.addColorStop(0, '#2b2e37'); bg.addColorStop(.5, '#171a23'); bg.addColorStop(1, '#000');
-    g.fillStyle = bg; g.fillRect(0, 0, W, Hh); g.textBaseline = 'alphabetic';
-    // cartão do topo: SOLO / @digitahinos / ACORDES, título + acorde grande, tablatura
-    const fbC0 = $('#fretboard');
-    try { g.drawImage(fbC0, 0, 0, W, Hh); } catch (e) { }
-    const cx = 56, cy = 96, cw = W - 112, ch = 322; const showCard = !(fb.introElapsed && fb.introElapsed() < 1.8); if (showCard) {
-    g.beginPath(); if (g.roundRect) g.roundRect(cx, cy, cw, ch, 26); else g.rect(cx, cy, cw, ch);
-    g.fillStyle = 'rgba(20,23,30,.95)'; g.fill(); g.strokeStyle = DH.getAccent(); g.lineWidth = 2.4; g.stroke();
-    g.textAlign = 'left'; g.fillStyle = DH.getAccent(); g.font = '800 22px system-ui,sans-serif'; g.fillText('S O L O', cx + 24, cy + 40);
-    g.textAlign = 'center'; g.fillStyle = '#e8e2d8'; g.font = '600 22px system-ui,sans-serif'; g.fillText('@digitahinos', W / 2, cy + 40);
-    g.textAlign = 'right'; g.fillStyle = DH.getAccent(); g.font = '800 22px system-ui,sans-serif'; g.fillText('A C O R D E S', cx + cw - 24, cy + 40);
-    let title = ((st.cur && st.cur.title) || 'Soprano e Acordes CCB');
-    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '750 35px system-ui,sans-serif';
-    while (g.measureText(title).width > cw - 165 && title.length > 6) title = title.slice(0, -2);
-    g.fillText(title, cx + 24, cy + 92);
-    g.textAlign = 'right'; g.fillStyle = DH.getAccent(); g.font = '900 50px system-ui,sans-serif';
-    g.fillText(curChordName() || '—', cx + cw - 24, cy + 98);
-    g.textAlign = 'left';
-    drawStrip(g, cx + 14, cy + 104, cw - 28, ch - 114); }
-    const py = Hh - 58, pw = W - 56, pr = player.total ? Math.max(0, Math.min(1, player.beat / player.total)) : 0;
-    g.fillStyle = '#333'; g.fillRect(28, py, pw, 8); g.fillStyle = DH.getAccent(); g.fillRect(28, py, Math.max(8, pw * pr), 8);
-    g.fillStyle = '#cfcfcf'; g.font = '500 24px system-ui,sans-serif';
-    g.fillText(fmt(player.beat * player.spb) + ' / ' + fmt(player.total * player.spb), 28, Hh - 18);
-    g.textAlign = 'right'; g.fillStyle = '#e5484d'; g.beginPath(); g.arc(W - 140, Hh - 26, 9, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.fillText(fmt((performance.now() - rec.t0) / 1000), W - 28, Hh - 18); g.textAlign = 'left';
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, Hh);
+    try { g.drawImage($('#fretboard'), 0, 0, W, Hh); } catch (e) { }
   }
   function recLoop() { if (!rec) return; drawRec(); rec.raf = requestAnimationFrame(recLoop); }
   function startRec() {

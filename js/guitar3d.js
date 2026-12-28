@@ -45,7 +45,7 @@
       this.buildScene(); this.resize();
     }
     resize() {
-      const r = this.c.getBoundingClientRect(); const dpr = Math.min(1.6, G.devicePixelRatio || 1);
+      const r = this.c.getBoundingClientRect(); const dpr = Math.min(2, G.devicePixelRatio || 1);
       const w = Math.max(300, Math.round((r.width || 405) * dpr)), h = Math.max(300, Math.round((r.height || 560) * dpr));
       if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; this.gl3.width = w; this.gl3.height = h; this.allocTargets(); }
       this.W = w; this.H = h;
@@ -118,10 +118,10 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
         const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t; };
       let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      this.woodTex = makeTex(1024, 256, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+      this.woodTex = makeTex(2048, 512, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
         const streak = (n, len, wid, al) => { for (let i = 0; i < n; i++) { const y = rnd() * h, x = rnd() * w, l = len * (.3 + rnd()), v = rnd() < .5 ? 30 : 215, a = rnd() * 6; g.strokeStyle = `rgba(${v},${v},${v},${al * (.3 + rnd())})`; g.lineWidth = wid * (.4 + rnd()); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + l * .33, y + a - 3, x + l * .66, y + rnd() * 6 - 3, x + l, y + rnd() * 8 - 4); g.stroke(); } };
-        streak(180, 500, 10, .16); streak(900, 260, 2, .3); streak(3000, 40, 1, .4);
-        for (let i = 0; i < 7000; i++) { g.fillStyle = `rgba(15,15,15,${.25 + rnd() * .5})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 9, 1); } });
+        streak(260, 900, 16, .16); streak(1400, 420, 3, .3); streak(5000, 60, 1.2, .4);
+        for (let i = 0; i < 14000; i++) { g.fillStyle = `rgba(15,15,15,${.25 + rnd() * .5})`; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 9, 1); } });
       // shaders
       const VS = `#version 300 es
 layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec2 u;uniform mat4 VP,SV;out vec3 P,N;out vec2 U;out vec4 S;
@@ -135,7 +135,7 @@ vec3 env(vec3 r,float rough){float a=smoothstep(-.4,.9,r.y);vec3 c=mix(vec3(.035
  float k=mix(60.,5.,rough);c+=vec3(3.2,2.85,2.4)*box(r,vec3(-.45,.75,-.4),k);c+=vec3(.8,1.05,1.5)*box(r,vec3(.7,.35,.6),k*.6);c+=vec3(1.6,1.1,.7)*box(r,vec3(-.8,.2,.55),k);
  c+=vec3(1.1,1.05,1.0)*smoothstep(.09,0.,abs(r.y-.32+.08*sin(r.x*5.)))*(1.-rough);c*=1.-.6*smoothstep(.12,0.,abs(r.y-.08));return c;}
 float D(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.14159*d*d+1e-5);}
-const vec2 PD[8]=vec2[](vec2(-.94,-.4),vec2(.95,-.77),vec2(-.09,-.93),vec2(.34,.29),vec2(-.92,.46),vec2(-.82,-.88),vec2(-.38,.28),vec2(.97,.76));
+const vec2 PD[16]=vec2[](vec2(-.94,-.4),vec2(.95,-.77),vec2(-.09,-.93),vec2(.34,.29),vec2(-.92,.46),vec2(-.82,-.88),vec2(-.38,.28),vec2(.97,.76),vec2(.44,-.98),vec2(.54,-.47),vec2(-.26,-.42),vec2(.79,.19),vec2(-.24,.99),vec2(-.81,.01),vec2(.2,.79),vec2(.14,-.14));
 void main(){vec3 n=normalize(N),v=normalize(eye-P);if(dot(n,v)<0.)n=-n;vec3 base=col;float rough=.45,metal=0.,spec=.04,ao=1.,coat=0.;
  if(mat==1){vec2 uv=vec2(P.x/26.,(P.z+P.y*.7)/6.5);float g=texture(wood,uv).r,g2=texture(wood,uv*vec2(2.3,1.7)+.31).r;
   float gx=texture(wood,uv+vec2(0,.004)).r;float t=g*.7+g2*.3;base=col*(.25+1.5*t)+vec3(.012,.004,0.)*smoothstep(.55,.8,g2);
@@ -146,7 +146,7 @@ void main(){vec3 n=normalize(N),v=normalize(eye-P);if(dot(n,v)<0.)n=-n;vec3 base
  if(mat==1&&P.y>-.2&&P.x>-.1&&P.x<19.){float d=99.;for(int i=0;i<20;i++){float fx=36.*(1.-pow(2.,-float(i)/12.));d=min(d,abs(P.x-fx)-(i==0?0.:.07));}ao*=.45+.55*smoothstep(0.,.28,d);
   float hw=1.62+.030*P.x;ao*=1.-.45*smoothstep(hw-.3,hw,abs(P.z));}
  vec3 sc=S.xyz/S.w*.5+.5;float sh=0.,rot=h(gl_FragCoord.xy)*6.283;mat2 R=mat2(cos(rot),sin(rot),-sin(rot),cos(rot));
- for(int i=0;i<8;i++)sh+=texture(sm,vec3(sc.xy+R*PD[i]*.0026,sc.z-.0017));sh/=8.;
+ for(int i=0;i<16;i++)sh+=texture(sm,vec3(sc.xy+R*PD[i]*.0026,sc.z-.0017));sh/=16.;
  float nv=max(dot(n,v),.001);vec3 F0=mix(vec3(spec),base,metal);vec3 F=F0+(1.-F0)*pow(1.-nv,5.)*(metal>0.?1.:.4);
  vec3 c=base*(1.-metal)*mix(vec3(.13,.09,.07),vec3(.30,.34,.44),n.y*.5+.5)*ao;
  vec3 LD[3]=vec3[](normalize(vec3(-.35,.85,-.4)),normalize(vec3(.75,.35,.55)),normalize(vec3(-.8,.3,.5)));
@@ -166,12 +166,12 @@ precision highp float;in vec2 uv;uniform sampler2D ct,dt;uniform vec2 res;unifor
 float lin(float d){return 240./(121.-(d*2.-1.)*119.);}
 float coc(vec2 p){float d=texture(dt,p).r;return d>.9999?0.:clamp((abs(lin(d)-fd)-2.2)*.75,0.,6.5);}
 void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
- for(int i=1;i<20;i++){float a=float(i)*2.39996,k=sqrt(float(i)/20.);vec2 q=uv+vec2(cos(a),sin(a))*k*max(r,1.)/res;
+ for(int i=1;i<28;i++){float a=float(i)*2.39996,k=sqrt(float(i)/28.);vec2 q=uv+vec2(cos(a),sin(a))*k*max(r,1.)/res;
   float ww=smoothstep(0.,1.,max(r,coc(q))-.2);s+=texture(ct,q)*ww;w+=ww;}
  o=s/w;}`;
       const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } gl.linkProgram(p); return p; };
       this.main = prog(VS, FS); this.depth = prog(VS, `#version 300 es\nprecision highp float;void main(){}`); this.post = prog(PVS, PFS);
-      const SM = 1024; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
+      const SM = 2048; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
       for (const [k, v] of [['MIN_FILTER', gl.LINEAR], ['MAG_FILTER', gl.LINEAR], ['COMPARE_MODE', gl.COMPARE_REF_TO_TEXTURE], ['WRAP_S', gl.CLAMP_TO_EDGE], ['WRAP_T', gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl['TEXTURE_' + k], v);
       this.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.tex, 0);
       this.SM = SM;
@@ -223,14 +223,15 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       // foco suave nas próximas notas do solo (câmera acompanha/aproxima, igual ao modelo)
       let s = 0, w = 0;
       for (const n of this.mel) { const d = (n.t - now) * this.spb; if (d < -2 || d > 4) continue; const k = Math.exp(-Math.pow((d - .6) / 1.7, 2)); s += k * fx(this.absFret(n)); w += k; }
-      return clamp(w > 1e-4 ? s / w : fx(3), fx(2), fx(12)) * .95 - .6;
+      return clamp(w > 1e-4 ? s / w : fx(3), fx(3), fx(9)) * .95 - .6;
     }
     update(now, dt, spb) {
       this.spb = spb || 1; this.now = now; this.resize();
       const x2 = this.x, W = this.W, H = this.H;
-      const intro = this.introElapsed();
-      const m = clamp((intro - 1.4) / 1.05, 0, 1), u = intro > 3 ? 1 : (m < .5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2);
-      const drift = clamp(intro / 1.4, 0, 1);
+      const intro = this.introT0 ? this.introElapsed() : 99;
+      const m = clamp((intro - 2.5) / 1.9, 0, 1), u = m < .5 ? 4 * m * m * m : 1 - Math.pow(-2 * m + 2, 3) / 2;
+      const drift = Math.min(intro, 2.5) / 2.5;
+      this.panelK = clamp((intro - 3.7) / .7, 0, 1); this.coverA = clamp((3.2 - intro) / .7, 0, 1); this.introT = intro;
       // nota atual / próxima: SÓ solo anima (acordes = segundo violão invisível)
       let i = -1; while (i + 1 < this.mel.length && this.mel[i + 1].t <= now + 1e-6) i++;
       const n = this.mel[i], nx = this.mel[i + 1];
@@ -238,18 +239,23 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       if (n) { age = (now - n.t) * this.spb; en = age < Math.max(n.hold, .3) * this.spb + .25 ? Math.exp(-age * .9) : 0; glow[n.s] = .75 * en; }
       this.render3d(this.focusAt(now), glow, u, drift, n ? this.notePos(n) : [0, 0, 0], n ? en * u : 0);
       // fundo do modelo + violão 3D composto no canvas visível (gravação captura daqui)
-      const bg = x2.createRadialGradient(W * .72, H * .42, 40, W * .5, H * .5, H * .75);
+      const bg = x2.createRadialGradient(W * 520/720, H * 560/1280, 40 * W/720, W/2, H/2, 900 * W/720);
       bg.addColorStop(0, '#4d5262'); bg.addColorStop(.45, '#2b2e37'); bg.addColorStop(1, '#121319');
       x2.fillStyle = bg; x2.fillRect(0, 0, W, H);
-      const wash = x2.createRadialGradient(0, H * .9, 20, 0, H * .9, W * .9);
+      const wash = x2.createRadialGradient(0, H * 1100/1280, 20 * W/720, 0, H * 1100/1280, 620 * W/720);
       wash.addColorStop(0, `rgba(${RGB},.16)`); wash.addColorStop(1, 'rgba(0,0,0,0)'); x2.fillStyle = wash; x2.fillRect(0, 0, W, H);
       let q = 11; const r2 = () => (q = (q * 16807) % 2147483647) / 2147483647;
-      for (let k = 0; k < 12; k++) { const bx = r2() * W, by = H * .3 + r2() * H * .68, br = (14 + r2() * 46) * W / 720, c = k % 3 ? RGB : '255,190,120';
+      for (let k = 0; k < 14; k++) { const bx = r2() * W, by = H * (380 + r2() * 880) / 1280, br = (14 + r2() * 46) * W / 720, c = k % 3 ? RGB : '255,190,120';
         const g2 = x2.createRadialGradient(bx, by, br * .55, bx, by, br); g2.addColorStop(0, `rgba(${c},${.035 + r2() * .04})`); g2.addColorStop(1, `rgba(${c},0)`); x2.fillStyle = g2; x2.fillRect(bx - br - 10, by - br, br * 2 + 20, br * 2); }
-      x2.save(); x2.shadowColor = 'rgba(0,0,0,.65)'; x2.shadowBlur = 40; x2.shadowOffsetX = -24 + W * 2; x2.shadowOffsetY = 34; x2.drawImage(this.gl3, -W * 2, 0); x2.restore();
+      x2.save(); x2.shadowColor = 'rgba(0,0,0,.65)'; x2.shadowBlur = 55 * W/720; x2.shadowOffsetX = -34 * W/720 + W * 2; x2.shadowOffsetY = 48 * W/720; x2.drawImage(this.gl3, -W * 2, 0); x2.restore();
       x2.drawImage(this.gl3, 0, 0);
+      if (!this.bloom) { this.bloom = G.document.createElement('canvas'); this.bloom.width = 90; this.bloom.height = 160; }
+      const bx2 = this.bloom.getContext('2d');
+      bx2.clearRect(0, 0, 90, 160); bx2.drawImage(this.gl3, 0, 0, 90, 160);
+      bx2.globalCompositeOperation = 'multiply'; bx2.drawImage(this.bloom, 0, 0); bx2.drawImage(this.bloom, 0, 0); bx2.globalCompositeOperation = 'source-over';
+      x2.save(); x2.globalCompositeOperation = 'lighter'; x2.globalAlpha = .3; x2.imageSmoothingQuality = 'high'; x2.drawImage(this.bloom, 0, 0, W, H); x2.restore();
       const S = W / 720;
-      const txt = (s, px, py, size, color, weight = 600, align = 'center') => { x2.font = `${weight} ${size * S}px system-ui,sans-serif`; x2.fillStyle = color; x2.textAlign = align; x2.textBaseline = 'middle'; x2.fillText(s, px, py); };
+      const txt = (s, px, py, size, color, weight = 600, align = 'center') => { x2.font = `${weight} ${size * S}px "DM Sans",system-ui,sans-serif`; x2.fillStyle = color; x2.textAlign = align; x2.textBaseline = 'middle'; x2.fillText(s, px, py); };
       x2.save(); x2.globalCompositeOperation = 'lighter';
       if (en > .02 && u > .98 && n) {
         x2.shadowColor = ACC; x2.shadowBlur = 22 * S; x2.strokeStyle = `rgba(${RGB},${.55 * en})`; x2.lineWidth = 5 * S; x2.beginPath();
@@ -289,30 +295,35 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
       }
       const v = x2.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .68);
       v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); x2.fillStyle = v; x2.fillRect(0, 0, W, H);
+    }
+    overlay() {
+      const x2 = this.x, W = this.W, H = this.H, S = W / 720;
+      const txt = (s, px, py, size, color, weight = 600, align = 'center') => { x2.font = `${weight} ${size * S}px "DM Sans",system-ui,sans-serif`; x2.fillStyle = color; x2.textAlign = align; x2.textBaseline = 'middle'; x2.fillText(s, px, py); };
+      // marca d'água
+      x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;
+      x2.fillStyle = ACC; x2.beginPath(); x2.arc(44 * S, H * 1040/1280, 6 * S, 0, 7); x2.fill();
+      txt('@digitahinos', 60 * S, H * 1041/1280, 28, '#fff', 700, 'left'); x2.restore();
       // capa da abertura: título sobre o braço deitado (sem caixa, igual ao modelo)
-      const coverA = clamp((1.8 - intro) / .4, 0, 1);
+      const coverA = this.coverA || 0;
       if (this.introT0 && coverA > 0 && this.introTitle) {
         x2.save(); x2.globalAlpha = coverA;
         const g = x2.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(6,8,14,.55)'); g.addColorStop(.5, 'rgba(6,8,14,.72)'); g.addColorStop(1, 'rgba(6,8,14,.45)');
         x2.fillStyle = g; x2.fillRect(0, 0, W, H);
-        let size = 92, lines; const words = this.introTitle.split(/\s+/);
-        for (; size > 34; size -= 4) { x2.font = `800 ${size * S}px system-ui,sans-serif`; lines = [''];
-          for (const w of words) { const c = (lines[lines.length - 1] + ' ' + w).trim(); if (x2.measureText(c).width <= W * .86 || !lines[lines.length - 1]) lines[lines.length - 1] = c; else lines.push(w); }
-          if (lines.length <= 4) break; }
-        const lh = size * 1.08 * S, y0 = H * .46 - (lines.length - 1) * lh / 2;
+        let size = 112, lines; const words = this.introTitle.split(/\s+/);
+        for (; size > 40; size -= 4) { x2.font = `800 ${size * S}px "DM Sans",system-ui,sans-serif`; lines = [''];
+          for (const w of words) { const c = (lines[lines.length - 1] + ' ' + w).trim(); if (x2.measureText(c).width <= 620 * S || !lines[lines.length - 1]) lines[lines.length - 1] = c; else lines.push(w); }
+          if (lines.length <= 4 && lines.every(l => x2.measureText(l).width <= 620 * S)) break; }
+        const lh = size * 1.08 * S, y0 = H * 590/1280 - (lines.length - 1) * lh / 2;
+        const zoom = 1 + Math.min(this.introT || 0, 3.2) * .012; x2.translate(W/2, H*590/1280); x2.scale(zoom, zoom); x2.translate(-W/2, -H*590/1280);
         x2.shadowColor = 'rgba(0,0,0,.7)'; x2.shadowBlur = 26 * S; x2.shadowOffsetY = 8 * S;
         lines.forEach((l, k) => txt(l, W / 2, y0 + k * lh, size, '#fff', 800)); x2.shadowOffsetY = 0;
         x2.shadowColor = ACC; x2.shadowBlur = 18 * S; x2.fillStyle = ACC; x2.fillRect(W / 2 - 70 * S, y0 + (lines.length - 1) * lh + lh * .72, 140 * S, 6 * S); x2.shadowBlur = 0;
         try { x2.letterSpacing = '6px'; } catch (e) { }
         txt('SOLO NO VIOLÃO', W / 2, y0 - lh * .95, 22, ACC, 700);
         try { x2.letterSpacing = '0px'; } catch (e) { }
-        if (this.introSub) txt(this.introSub, W / 2, y0 + (lines.length - 1) * lh + lh * .72 + 52 * S, 24, ACC, 600);
+        if (this.introSub) txt(this.introSub, W / 2, y0 + (lines.length - 1) * lh + lh * .72 + 102 * S, 24, ACC, 600);
         x2.restore();
       }
-      // marca d'água
-      x2.save(); x2.globalAlpha = .62; x2.shadowColor = 'rgba(0,0,0,.8)'; x2.shadowBlur = 8 * S;
-      x2.fillStyle = ACC; x2.beginPath(); x2.arc(30 * S, H * .845, 6 * S, 0, 7); x2.fill();
-      txt('@digitahinos', 46 * S, H * .845 + S, 28, '#fff', 700, 'left'); x2.restore();
     }
     draw() { /* compatibilidade: update() já desenha */ }
   }

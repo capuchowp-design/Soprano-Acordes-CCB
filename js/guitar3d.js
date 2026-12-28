@@ -50,6 +50,11 @@
   DH.getRhSolo = () => RH_SOLO;
   DH.setRhSolo = k => { RH_SOLO = (k >= 0 && k <= 3) ? k : -1; return RH_SOLO; };
   DH.rhDim = k => (RH_SOLO < 0 || RH_SOLO === k) ? 1 : 0.14; // alfa dos demais dedos
+  /* prévia/próxima nota: mantém a cor, mas dessaturada (misturada com cinza);
+     destaque cheio só na nota que está sendo tocada */
+  DH.desatColor = (hex, amt) => { const c = hexRgb(hex), g = Math.round(.299 * c[0] + .587 * c[1] + .114 * c[2]);
+    const m = c.map(v => Math.round(v + (g - v) * (amt === undefined ? .72 : amt)));
+    return 'rgb(' + m.join(',') + ')'; };
   const rhRgb = k => hexRgb(RH_FINGERS[k].col).join(',');
   const rhLight = k => hexRgb(RH_FINGERS[k].col).map(v => Math.round(v + (255 - v) * .6)).join(',');
   const bassRgb = () => hexRgb(bassColor()).join(',');
@@ -377,14 +382,15 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
             if (!fseen.has(key)) { fseen.add(key); flist.push([mm, k, false, (mm.t - now) * this.spb]); } }
         });
         for (const [mm, k, on, d] of flist.reverse()) {
-          const col = RH_FINGERS[k].col, p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
-          x2.globalAlpha = (on ? 1 : clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1) * DH.rhDim(k);
+          const col = RH_FINGERS[k].col, colPrev = DH.desatColor(col), p = this.project(this.notePos(mm)), s = clamp(38 / p[2], .95, 1.3) * S;
+          // próxima nota = prévia discreta (transparente e dessaturada); tocando = destaque cheio
+          x2.globalAlpha = (on ? 1 : .40 * clamp((4.5 - d) / 1.2, 0, 1)) * clamp((u - .8) * 5, 0, 1) * DH.rhDim(k);
           x2.beginPath(); x2.ellipse(p[0], p[1], 23 * s, 17 * s, -.15, 0, 7);
-          x2.fillStyle = on ? col : '#10131a'; x2.fill(); x2.lineWidth = 3 * S; x2.strokeStyle = on ? '#fff' : col; x2.stroke();
+          x2.fillStyle = on ? col : '#10131a'; x2.fill(); x2.lineWidth = (on ? 3 : 2) * S; x2.strokeStyle = on ? '#fff' : colPrev; x2.stroke();
           x2.save(); x2.translate(p[0], p[1] + 1); x2.transform(1, 0, -.18, 1, 0, 0);
-          txt(mm.f, 0, 0, 22 * s / S, on ? '#10131a' : col, 800); x2.restore();
+          txt(mm.f, 0, 0, 22 * s / S, on ? '#10131a' : colPrev, 800); x2.restore();
           // letrinha do dedo (p/i/m/a) no canto do marcador
-          x2.beginPath(); x2.arc(p[0] + 20 * s, p[1] - 15 * s, 10 * s, 0, 7); x2.fillStyle = col; x2.fill();
+          x2.beginPath(); x2.arc(p[0] + 20 * s, p[1] - 15 * s, 10 * s, 0, 7); x2.fillStyle = on ? col : colPrev; x2.fill();
           x2.lineWidth = 1.6 * S; x2.strokeStyle = '#fff'; x2.stroke();
           txt(RH_FINGERS[k].name, p[0] + 20 * s, p[1] - 15 * s + 1, 13 * s / S, '#10131a', 800);
           x2.globalAlpha = 1;
@@ -430,7 +436,7 @@ void main(){float r=coc(uv);vec4 s=texture(ct,uv);float w=1.;
         if (letter) txt(letter, hp[0], hp[1] + S, 12, '#10131a', 800);
         x2.restore();
       };
-      if (this.fstate) this.fstate.forEach((f, k) => ball(f.cur, f.nxt, RH_FINGERS[k].col, rhLight(k), RH_FINGERS[k].col, '#fff', .8, RH_FINGERS[k].name, DH.rhDim(k))); // 4 bolinhas: p i m a
+      if (this.fstate) this.fstate.forEach((f, k) => ball(f.cur, f.nxt, RH_FINGERS[k].col, rhLight(k), RH_FINGERS[k].col, '#fff', .8, RH_FINGERS[k].name, DH.rhDim(k) * .82)); // 4 bolinhas: p i m a
       else { ball(bn, bnx, BC, BLIGHT, BC, '#fff', .8); // bolinha do baixo, na cor dele
         ball(n, nx, '#fff', LIGHT, '#fff', null, .55); } // bolinha do solo, branca como sempre
       x2.fillStyle = this.vig; x2.fillRect(0, 0, W, H);

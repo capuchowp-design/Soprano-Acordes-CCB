@@ -264,10 +264,11 @@
       const key = ev.n.role + ':' + ev.tl.toFixed(3) + ':' + ev.n.s + ':' + ev.n.f; if (seen.has(key)) continue; seen.add(key);
       const cur = fsMode ? Math.abs(ev.tl - beat) < .26 : isBass ? ev === curBassEv : ev === curEv, past = ev.tl < beat - 1e-6;
       const fDim = fsMode && DH.rhDim ? DH.rhDim(rhOf(ev.n)) : 1; // dedo não destacado: transparente
-      g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1) * fDim;
+      const prevDim = fsMode && !cur && !past ? .42 : 1; // prévia/próxima: discreta; tocando: destaque
+      g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past && !cur ? .35 : 1) * fDim * prevDim;
       if (cur) { g.strokeStyle = fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : ACC; g.lineWidth = 3 * S; g.beginPath(); g.moveTo(px + 14 * S, py); g.lineTo(px + Math.max(14 * S, (ev.n.d * spb) * SPS - 16 * S), py); g.stroke(); }
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
-      txt(String(ev.n.f), px, py + S, 25, fsMode && RH[rhOf(ev.n)] ? RH[rhOf(ev.n)].col : isBass ? BC : cur ? ACC : '#fff', 700);
+      txt(String(ev.n.f), px, py + S, 25, fsMode && RH[rhOf(ev.n)] ? (cur ? RH[rhOf(ev.n)].col : DH.desatColor(RH[rhOf(ev.n)].col)) : isBass ? BC : cur ? ACC : '#fff', 700);
       if (!fsMode && !isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
     }
     if (lyrOn) { const lt = lyricTimeline(); g.globalAlpha = k;

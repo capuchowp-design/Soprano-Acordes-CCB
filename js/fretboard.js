@@ -481,7 +481,7 @@
           const n = this.mel[i]; if (n.t > now + 3.2 / Math.max(.4, this.spb)) break;
           const key = n.s + ':' + n.f; if (i !== ci && seen.has(key)) continue; seen.add(key);
           const pp = posOf(n), r = clamp(14 / s, 4.6, 7.2), isCur = i === ci && curOn;
-          x.save();
+          x.save(); if (!isCur) x.globalAlpha = .42; // prévia discreta; destaque só tocando
           if (isCur) { x.shadowColor = 'rgba(255,140,26,.65)'; x.shadowBlur = 13 / s; }
           x.beginPath(); x.arc(pp.x, pp.y, r, 0, 7);
           x.fillStyle = isCur ? '#ff8c1a' : 'rgba(8,7,6,.92)'; x.fill();

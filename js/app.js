@@ -180,7 +180,7 @@
         g.fillStyle = now ? DH.getAccent() : (past ? 'rgba(255,255,255,.42)' : '#ffffff');
         g.font = (now ? '800 ' : '650 ') + fs + 'px system-ui,sans-serif'; g.textAlign = 'center';
         g.fillText(String(n.f), x, y + 1);
-        const ly = n.lyr || (n.lyrs && n.lyrs['1']);
+        const ly = (n.lyrs && n.lyrs[String(ev.verse || 1)]) || n.lyr || (n.lyrs && (n.lyrs['1'] || Object.values(n.lyrs)[0]));
         if (ly && ly.text && x - lastLyX > Math.max(54, H * .42)) { lastLyX = x; g.fillStyle = now ? '#ffffff' : 'rgba(255,255,255,.82)'; g.font = '600 ' + Math.round(H * .095) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, Math.min(y0 + H * .94, tabBot + H * .16)); }
       }
       g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1;
@@ -244,7 +244,7 @@
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
       txt(String(ev.n.f), px, py + S, 25, isBass ? BC : cur ? ACC : '#fff', 700);
       if (!isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
-      const ly = ev.n.lyr || (ev.n.lyrs && ev.n.lyrs['1']);
+      const ly = (ev.n.lyrs && ev.n.lyrs[String(ev.verse || 1)]) || ev.n.lyr || (ev.n.lyrs && (ev.n.lyrs['1'] || Object.values(ev.n.lyrs)[0]));
       if (lyrOn && ly && ly.text && px - lastLyX > 54 * S) { lastLyX = px; txt(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), px, Y + 302 * S, 21, cur ? '#fff' : 'rgba(255,255,255,.85)', 600); }
     }
     g.restore();

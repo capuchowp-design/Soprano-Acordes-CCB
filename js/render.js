@@ -193,7 +193,7 @@
         g.push(barStyle(mEnd, true));
         if (m.repeatFwd) g.push(`<line x1="${f1(x1 + 2.6)}" x2="${f1(x1 + 2.6)}" y1="${f1(top)}" y2="${f1(tabBot)}" class="ln"/><line x1="${f1(x1)}" x2="${f1(x1)}" y1="${f1(top)}" y2="${f1(tabBot)}" class="ln thick2"/>` + (tabOnly ? '' : `<circle cx="${f1(x1 + 5.2)}" cy="${f1(staffTop + 1.5 * sp)}" r="${f1(.25 * sp)}" fill="currentColor"/><circle cx="${f1(x1 + 5.2)}" cy="${f1(staffTop + 2.5 * sp)}" r="${f1(.25 * sp)}" fill="currentColor"/>`));
         else if (mIdx === 0 && si > 0) { /* já há traço inicial */ }
-        if (m.endStart) { g.push(`<path d="M${f1(x1 + 2)} ${f1(top - 2.4 * sp)}V${f1(top - 3.4 * sp)}H${f1(mEnd - 2)}" fill="none" class="vl"/><text x="${f1(x1 + 4)}" y="${f1(top - 2.6 * sp)}" font-size="${f1(1.3 * sp)}" font-family="system-ui,sans-serif">${m.endStart.join(',')}.</text>`); }
+        if (m.endStart) { g.push(`<path d="M${f1(x1 + 2)} ${f1(top - 2.4 * sp)}V${f1(top - 3.4 * sp)}H${f1(mEnd - 2)}" fill="none" class="vl"/><text x="${f1(x1 + 4)}" y="${f1(top - 2.6 * sp)}" font-size="${f1(1.3 * sp)}" font-family="system-ui,sans-serif">${(m.endPasses || m.endStart).join(',')}.</text>`); }
         // acordes
         ms.chords.forEach(c => { const x = X(c.t - m.start); g.push(`<text x="${f1(x - .5 * sp)}" y="${f1(top - 3.9 * sp - (m.endStart ? 1.2 * sp : 0) + (tabOnly ? 0 : 0.6 * sp))}" font-size="${f1(1.85 * sp)}" font-weight="800" font-family="system-ui,sans-serif" class="chn">${esc(c.name)}</text>`); });
         // notas

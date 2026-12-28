@@ -119,26 +119,110 @@
     sc.tempo = tempo || 72;
     sc.hasFermata = meas.some(m => m.fermata);
     if (!sc.parts.some(p => p.notes.length)) throw new Error('Nenhuma nota encontrada na partitura.');
+    normalizeEndings(sc);
     return sc;
   }
 
-  /** Ordem de execução dos compassos considerando repetições e casas (voltas). */
+  /* Casas (voltas) dos hinos: no hinário impresso a primeira casa é "1., 2."
+     (versos 1 e 2) e a segunda é "3." (verso 3, depois o coro/"Final").
+     Nos arquivos MXL essa primeira casa vem codificada só como number="2"
+     (e há variantes "1."/"3." e até "2."/"3." para só 2 versos). Lendo o
+     número ao pé da letra, nenhuma casa tocava no 1º verso e a música
+     pulava direto para o coro. Aqui as casas são normalizadas para os
+     versos que elas realmente servem, conferindo a letra escrita nelas:
+     1ª casa = versos 1..P-1, última casa = verso P (P = nº de versos). */
+  function normalizeEndings(sc) {
+    const M = sc.measures, N = M.length;
+    // grupos de casas: do compasso com ending start até o ending stop/discontinue
+    const groups = [];
+    for (let i = 0; i < N; i++) {
+      if (!M[i].endStart) continue;
+      // sem ending stop/discontinue no arquivo (ex.: hino 47), a casa termina
+      // antes da próxima casa ou do coro marcado "Final"
+      let j = i;
+      while (j < N - 1 && !M[j].endStop && !M[j + 1].endStart && !(M[j + 1].words || []).some(w => /final/i.test(w))) j++;
+      groups.push({ start: i, end: j, nums: M[i].endStart.slice(), hasBack: M.slice(i, j + 1).some(m => m.repeatBack) });
+      i = j;
+    }
+    // seções: casas vizinhas pertencem à mesma repetição
+    const sections = [];
+    for (const g of groups) {
+      const last = sections[sections.length - 1];
+      if (last && g.start <= last.end + 1) { last.groups.push(g); last.end = g.end; }
+      else sections.push({ groups: [g], end: g.end });
+    }
+    let prevEnd = -1;
+    for (const sec of sections) {
+      let start = 0;
+      for (let i = sec.groups[0].start; i > prevEnd; i--) if (M[i].repeatFwd) { start = i; break; }
+      if (!M[start].repeatFwd) start = prevEnd + 1;
+      sec.start = start;
+      const encoded = sec.groups.flatMap(g => g.nums);
+      const maxEnc = Math.max(...encoded);
+      const valid = encoded.length === maxEnc && new Set(encoded).size === maxEnc && Math.min(...encoded) === 1;
+      // nº de versos escritos na seção (letra da 1ª parte, do início da repetição à última casa)
+      let lyricMax = 0;
+      for (const n of sc.parts[0].notes) if (n.m >= start && n.m <= sec.end && n.lyrs)
+        for (const k of Object.keys(n.lyrs)) lyricMax = Math.max(lyricMax, parseInt(k) || 0);
+      const P = valid ? maxEnc : (lyricMax >= 2 ? lyricMax : Math.max(2, maxEnc));
+      sec.passes = P;
+      if (valid) sec.groups.forEach(g => { g.passes = g.nums; });
+      else if (sec.groups.length >= 2) {
+        const tail = sec.groups.length - 1;
+        sec.groups.forEach((g, gi) => {
+          g.passes = gi === 0
+            ? Array.from({ length: Math.max(1, P - tail) }, (_, k) => k + 1)
+            : [P - tail + gi];
+        });
+      } else {
+        const g = sec.groups[0];
+        // casa única depois do sinal de repetição = nota final do último verso;
+        // casa única com repetição dentro = versos anteriores ao último
+        g.passes = g.hasBack ? Array.from({ length: Math.max(1, P - 1) }, (_, k) => k + 1) : [P];
+      }
+      for (const g of sec.groups) for (let i = g.start; i <= g.end; i++) {
+        M[i].endPasses = g.passes; M[i].endGroupEnd = g.end;
+      }
+      for (let i = start; i <= sec.end; i++) {
+        M[i].sectionStart = start; M[i].sectionEnd = sec.end; M[i].sectionPasses = P;
+        if (M[i].repeatBack) M[i].repeatPasses = P;
+      }
+      prevEnd = sec.end;
+    }
+    // repetição sem casas: volta o nº de vezes escrito (times)
+    for (let i = 0; i < N; i++) {
+      if (!M[i].repeatBack || M[i].repeatPasses) continue;
+      let start = 0; for (let j = i; j > 0; j--) if (M[j].repeatFwd) { start = j; break; }
+      for (let j = start; j <= i; j++) { M[j].sectionStart = start; M[j].sectionEnd = i; M[j].sectionPasses = M[i].times || 2; }
+      M[i].repeatPasses = M[i].times || 2;
+    }
+  }
+
+  /** Ordem de execução dos compassos considerando repetições e casas (voltas).
+      Devolve [{mi, verse}]: verse = verso cantado naquela passagem (1 fora da
+      repetição, ex.: coro/"Final"), para a letra acompanhar cada verso. */
   function unroll(sc) {
     const M = sc.measures, N = M.length, order = [];
-    let i = 0, repStart = 0, pass = 1, back = false, guard = 0;
-    while (i < N && guard++ < N * 12) {
+    let i = 0, repStart = 0, pass = 1, back = false, inSection = false, guard = 0;
+    while (i < N && guard++ < N * 16) {
       const m = M[i];
-      if (m.endStart && !m.endStart.includes(pass)) {
-        let j = i; while (j < N && !M[j].endStop) j++; i = j + 1; continue;
+      if (!back && m.sectionStart === i) { repStart = i; pass = 1; inSection = true; }
+      if (m.endStart) {
+        const passes = m.endPasses || m.endStart;
+        if (!passes.includes(pass)) {
+          i = (m.endGroupEnd !== undefined ? m.endGroupEnd : i) + 1;
+          if (inSection && i > (m.sectionEnd !== undefined ? m.sectionEnd : -1)) { inSection = false; pass = 1; }
+          continue;
+        }
       }
-      if (m.repeatFwd && !back) { repStart = i; pass = 1; }
       back = false;
-      order.push(i);
+      order.push({ mi: i, verse: inSection ? pass : 1 });
       if (m.repeatBack) {
-        if (pass < (m.times || 2)) { pass++; i = repStart; back = true; continue; }
-        pass = 1;
+        const P = m.repeatPasses || m.times || 2;
+        if (pass < P) { pass++; i = repStart; back = true; inSection = true; continue; }
       }
       i++;
+      if (inSection && i > (m.sectionEnd !== undefined ? m.sectionEnd : -1)) { inSection = false; pass = 1; }
     }
     return order;
   }

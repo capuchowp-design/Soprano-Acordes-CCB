@@ -69,9 +69,10 @@
       this.sc = sc; this.spb = 60 / (tempo * speed); const M = sc.measures; const byM = M.map(() => []);
       notes.forEach(n => byM[n.m].push(n));
       this.entries = []; this.events = []; let tl = 0;
-      for (const mi of order) {
-        const m = M[mi]; const extra = m.fermata ? 1.2 : 0; this.entries.push({ mi, tl0: tl, tl1: tl + m.len + extra });
-        byM[mi].forEach(n => this.events.push({ tl: tl + (n.t - m.start), n }));
+      for (const o of order) {
+        const mi = typeof o === 'object' ? o.mi : o, verse = (typeof o === 'object' && o.verse) || 1;
+        const m = M[mi]; const extra = m.fermata ? 1.2 : 0; this.entries.push({ mi, verse, tl0: tl, tl1: tl + m.len + extra });
+        byM[mi].forEach(n => this.events.push({ tl: tl + (n.t - m.start), n, verse }));
         tl += m.len + extra;
       }
       this.total = tl; this.events.sort((a, b) => a.tl - b.tl || b.n.p - a.n.p);

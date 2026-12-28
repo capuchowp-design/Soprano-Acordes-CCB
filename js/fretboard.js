@@ -70,9 +70,10 @@
       const full = this.fullCam(v.w, v.h); if (v.k === 'full') return full; const a = ANG * .5;
       if (v.k === 'right') { const vw = v.two ? 240 : 340; return { cx: -(v.two ? 582 : 566), cy: -2, s: clamp(v.w / vw, full.s, 5.2), a }; }
       let reg = this.reg || { lo: 1, hi: 5 }; if (reg.hi <= 6) reg = { lo: Math.min(reg.lo, 1), hi: Math.max(reg.hi, 5) }; const dLo = D(Math.max(0, reg.lo - 1.3)), dHi = D(reg.hi + .9);
-      // diagonal dos prints: cabeça/tarraxas no topo-esquerda, braço descendo para a direita
-      const sc = clamp(v.w / 212, full.s, 3.4);
-      return { cx: -(dLo + dHi) / 2 + 44, cy: 14, s: sc, a: -2.55 };
+      // diagonal dos prints: cabeça/tarraxas no topo-esquerda e o braço bem inclinado,
+      // saindo pelo canto direito com o meio do braço na quina inferior direita
+      const sc = clamp(v.w / 198, full.s, 3.3);
+      return { cx: -(dLo + dHi) / 2 + 30, cy: -3, s: sc, a: -2.32 };
     }
     update(now, dt, spb) {
       this.spb = spb || 1; const N = this.notes;
@@ -216,11 +217,35 @@
       x.restore();
       headPath(0, 0); x.lineWidth = 1.1; x.strokeStyle = 'rgba(233,220,192,.75)'; x.stroke();
       headPath(0, 0); x.save(); x.translate(-3, 0); x.scale(.97, .94); x.lineWidth = 1; x.strokeStyle = 'rgba(233,220,192,.5)'; x.stroke(); x.restore();
-      // braço (madeira) e espelho; lateral inferior (underside) dá o 3D do braço
+      // braço (madeira) e espelho; a parte inferior 3D aparece SÓ do lado da câmera
+      // (lado esquerdo da tela = borda -y do mundo), como no modelo
       const L = 462;
-      x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d - 3.4, py2 = -fbh(d) - 2 - 5.1; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
-      for (let d = L; d >= 0; d -= 20) x.lineTo(-d, -fbh(d) - 2); x.closePath();
-      const ug = x.createLinearGradient(0, -46, 0, -18); ug.addColorStop(0, '#17100a'); ug.addColorStop(1, '#4a3120'); x.fillStyle = ug; x.fill(); x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
+      // sombra suave do braço projetada no fundo, deslocada para o lado da câmera
+      x.save(); x.translate(-7, -11); x.beginPath(); x.moveTo(0, -fbh(0) - 4);
+      for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 4);
+      for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 4); x.closePath();
+      x.fillStyle = 'rgba(0,0,0,.42)'; x.fill(); x.restore();
+      // lateral inferior em camadas (espessura do braço), do fundo escuro ao chanfro claro
+      for (let i = 8; i >= 1; i--) {
+        const ox = -i * .85, oy = -i * 1.3;
+        x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d + ox, py2 = -fbh(d) - 2 + oy; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
+        for (let d = L; d >= 0; d -= 20) x.lineTo(-d, -fbh(d) - 2); x.closePath();
+        const u = i / 8; x.fillStyle = `rgb(${Math.round(96 - 62 * u)},${Math.round(64 - 42 * u)},${Math.round(38 - 26 * u)})`; x.fill();
+      }
+      // veio da madeira correndo ao longo da lateral inferior
+      x.save(); x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d - 6.8, py2 = -fbh(d) - 12.4; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
+      for (let d = L; d >= 0; d -= 20) x.lineTo(-d, -fbh(d) - 2); x.closePath(); x.clip();
+      for (let k = 0; k < 5; k++) { x.strokeStyle = k % 2 ? 'rgba(0,0,0,.28)' : 'rgba(255,205,150,.13)'; x.lineWidth = .9;
+        x.beginPath(); for (let d = 0; d <= L; d += 23) { const px2 = -d - 1 - k * 1.35, py2 = -fbh(d) - 3.6 - k * 2; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); } x.stroke(); }
+      x.restore();
+      // filete claro na quina entre o espelho e a lateral inferior
+      x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d, py2 = -fbh(d) - 2; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
+      x.strokeStyle = 'rgba(245,230,200,.85)'; x.lineWidth = 1.5; x.stroke();
+      // pontinhos laterais (side dots) sobre a lateral inferior
+      x.fillStyle = 'rgba(240,232,214,.95)';
+      for (const m of [3, 5, 7, 9, 12, 15, 17]) { const cd = (D(m - 1) + D(m)) / 2;
+        x.beginPath(); x.arc(-cd - 3.2, -fbh(cd) - 7.2, 1.7, 0, 7); x.fill(); }
+      x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
       x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); const rg = x.createLinearGradient(0, -30, 0, 30); rg.addColorStop(0, '#2b1c11'); rg.addColorStop(.55, '#20130b'); rg.addColorStop(1, '#150d07'); x.fillStyle = rg; x.fill();
       for (let gy = -26; gy <= 26; gy += 4.6) { x.strokeStyle = gy % 9 < 4.6 ? 'rgba(190,125,70,.05)' : 'rgba(90,55,28,.05)'; x.lineWidth = .8; x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
       const sheen = x.createLinearGradient(0, -fbh(120), 0, fbh(120)); sheen.addColorStop(0,'rgba(255,214,150,0)'); sheen.addColorStop(.38,'rgba(255,214,150,.025)'); sheen.addColorStop(.55,'rgba(255,240,205,.035)'); sheen.addColorStop(.75,'rgba(255,214,150,.02)'); sheen.addColorStop(1,'rgba(0,0,0,.18)'); x.beginPath(); x.moveTo(0,-fbh(0)); for(let d=0;d<=L;d+=20)x.lineTo(-d,-fbh(d)); for(let d=L;d>=0;d-=20)x.lineTo(-d,fbh(d)); x.closePath(); x.fillStyle=sheen; x.fill();

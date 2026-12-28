@@ -288,20 +288,20 @@
     bg.addColorStop(0, '#2a241d'); bg.addColorStop(.5, '#171310'); bg.addColorStop(1, '#000');
     g.fillStyle = bg; g.fillRect(0, 0, W, Hh); g.textBaseline = 'alphabetic';
     // cartão do topo: SOLO / @digitahinos / ACORDES, título + acorde grande, tablatura
-    const cx = 22, cy = 22, cw = W - 44, ch = rec.top - 34;
+    const cx = 56, cy = 62, cw = W - 112, ch = rec.top - 84;
     g.beginPath(); if (g.roundRect) g.roundRect(cx, cy, cw, ch, 26); else g.rect(cx, cy, cw, ch);
     g.fillStyle = 'rgba(30,26,22,.95)'; g.fill(); g.strokeStyle = 'rgba(255,140,26,.8)'; g.lineWidth = 2.4; g.stroke();
-    g.textAlign = 'left'; g.fillStyle = '#ff8c1a'; g.font = '800 25px system-ui,sans-serif'; g.fillText('S O L O', cx + 28, cy + 44);
-    g.textAlign = 'center'; g.fillStyle = '#e8e2d8'; g.font = '600 25px system-ui,sans-serif'; g.fillText('@digitahinos', W / 2, cy + 44);
-    g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '800 25px system-ui,sans-serif'; g.fillText('A C O R D E S', cx + cw - 28, cy + 44);
+    g.textAlign = 'left'; g.fillStyle = '#ff8c1a'; g.font = '800 22px system-ui,sans-serif'; g.fillText('S O L O', cx + 24, cy + 40);
+    g.textAlign = 'center'; g.fillStyle = '#e8e2d8'; g.font = '600 22px system-ui,sans-serif'; g.fillText('@digitahinos', W / 2, cy + 40);
+    g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '800 22px system-ui,sans-serif'; g.fillText('A C O R D E S', cx + cw - 24, cy + 40);
     let title = ((st.cur && st.cur.title) || 'Soprano e Acordes CCB');
-    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '750 40px system-ui,sans-serif';
-    while (g.measureText(title).width > cw - 190 && title.length > 6) title = title.slice(0, -2);
-    g.fillText(title, cx + 28, cy + 102);
-    g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '900 58px system-ui,sans-serif';
-    g.fillText(curChordName() || '—', cx + cw - 28, cy + 108);
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '750 35px system-ui,sans-serif';
+    while (g.measureText(title).width > cw - 165 && title.length > 6) title = title.slice(0, -2);
+    g.fillText(title, cx + 24, cy + 92);
+    g.textAlign = 'right'; g.fillStyle = '#ff8c1a'; g.font = '900 50px system-ui,sans-serif';
+    g.fillText(curChordName() || '—', cx + cw - 24, cy + 98);
     g.textAlign = 'left';
-    drawStrip(g, cx + 16, cy + 116, cw - 32, ch - 128);
+    drawStrip(g, cx + 14, cy + 104, cw - 28, ch - 114);
     const fbC = $('#fretboard');
     g.save(); g.beginPath(); g.rect(0, rec.top, W, rec.nh); g.clip();
     try { g.drawImage(fbC, 0, rec.top, W, rec.nh); } catch (e) { }

@@ -52,7 +52,7 @@
     const title = meta.title || sc.title || 'Sem título'; const author = meta.author || sc.composer || '';
     st.cur = { n: meta.n, title, author, user: !!meta.user };
     $('#hymnTitle').textContent = (meta.n ? 'Hino ' + meta.n + ' — ' : '') + title; $('#hymnMeta').textContent = author || (meta.user ? 'Arquivo enviado por você' : '');
-    document.title = title + ' • DigitaHinos';
+    document.title = title + ' • Soprano e Acordes CCB';
     st.har = DH.harmony.analyze(sc, st.lines);
     rebuild(true);
   }
@@ -75,6 +75,7 @@
       const single = ['S', 'A', 'T', 'B'].includes(o.mode); if (single) { arr.chords = []; arr.shapes = []; }
       updateBadges(arr, o); drawScoreAndChords(); fb.setNotes(arr.notes, { type: $('#guitar').value, capo: arr.capo });
       player.setType($('#guitar').value); player.build(st.sc, arr.notes, st.order, st.sc.tempo, Number($('#speed').value) / 100);
+      fb.resize(); frame(true); // tela do vídeo aparece já, enquanto o som prepara
       status('Preparando o som do violão…'); await player.prepare(arr.notes, p => status('Preparando o som do violão… ' + Math.round(p * 100) + '%')); status(info(arr, o));
       const beat = keepT ? player.entries.find(e => st.sc.measures[e.mi].start + st.sc.measures[e.mi].len > keepT) : null; player.seek(beat ? beat.tl0 + (keepT - st.sc.measures[beat.mi].start) : 0);
       frame(true); if (wasPlaying) play();
@@ -131,34 +132,34 @@
   function drawStrip(g, x0, y0, W, H) {
     g.save(); g.beginPath(); g.rect(x0, y0, W, H); g.clip();
     g.fillStyle = '#000'; g.fillRect(x0, y0, W, H);
-    const beat = player.beat, pxB = Math.max(52, W / 9); // pixels por tempo
+    const beat = player.beat, pxB = Math.max(70, W / 6.4); // pixels por tempo
     const headX = x0 + W * 0.32;                          // linha do "agora"
     const X = tl => headX + (tl - beat) * pxB;
-    const tabTop = y0 + H * 0.20, gap = H * 0.095, tabBot = tabTop + gap * 5;
+    const tabTop = y0 + H * 0.24, gap = H * 0.088, tabBot = tabTop + gap * 5;
     // linhas da tablatura (brancas)
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.4;
     for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(x0, tabTop + i * gap); g.lineTo(x0 + W, tabTop + i * gap); g.stroke(); }
     g.fillStyle = '#fff'; g.font = '800 ' + Math.round(H * .13) + 'px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText('T', x0 + 6, tabTop + gap * 1.5); g.fillText('A', x0 + 6, tabTop + gap * 2.7); g.fillText('B', x0 + 6, tabTop + gap * 3.9);
+    
     if (st.arr) {
       // acordes (expandidos pelas repetições)
-      g.font = '800 ' + Math.round(H * .12) + 'px system-ui,sans-serif'; g.fillStyle = '#ff8c1a';
+      g.font = '900 ' + Math.round(H * .17) + 'px system-ui,sans-serif'; g.fillStyle = '#ff8c1a';
       for (const e of player.entries) for (const c of st.arr.chords || []) {
         if (c.m !== e.mi) continue; const x = X(e.tl0 + (c.t - st.sc.measures[e.mi].start));
-        if (x > x0 - 60 && x < x0 + W + 20) g.fillText(c.name, x, y0 + H * .09);
+        if (x > x0 - 60 && x < x0 + W + 20) g.fillText(c.name, x, y0 + H * .10);
       }
       // notas da tablatura + letra, na linha do tempo da reprodução
-      const fs = Math.max(15, Math.round(H * .14));
-      for (const ev of player.events) {
+      const fs = Math.max(15, Math.round(H * .14)); let lastLyX = -999;
+      for (const ev of player.events) { if (ev.n.role !== 'melody' && ev.n.role !== 'solo') continue; // só o soprano na tablatura; acordes vão nomeados acima
         const x = X(ev.tl); if (x < x0 - 40 || x > x0 + W + 40) continue;
         const n = ev.n, y = tabTop + n.s * gap, now = Math.abs(ev.tl - beat) < 0.26;
         if (now) { g.shadowColor='#ff8c1a'; g.shadowBlur=18; g.fillStyle = '#ff8c1a'; g.beginPath(); g.arc(x, y, fs * .72, 0, 7); g.fill(); }
-        g.fillStyle = '#000'; const tw = String(n.f).length > 1 ? fs * 1.25 : fs * .85;
+        g.fillStyle = now ? 'rgba(0,0,0,0)' : '#000'; const tw = String(n.f).length > 1 ? fs * 1.25 : fs * .85;
         g.fillRect(x - tw / 2, y - gap * .52, tw, gap * 1.04);
         g.shadowBlur=0; g.fillStyle = now ? '#fff' : '#fff'; g.font = '800 ' + fs + 'px system-ui,sans-serif'; g.textAlign = 'center';
         g.fillText(String(n.f), x, y + 1);
         const ly = n.lyr || (n.lyrs && n.lyrs['1']);
-        if (ly && ly.text) { g.fillStyle = now ? '#ffe9b0' : '#fff'; g.font = '600 ' + Math.round(H * .13) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, tabBot + H * .17); }
+        if (ly && ly.text && x - lastLyX > H * .34) { lastLyX = x; g.fillStyle = now ? '#ffe9b0' : '#fff'; g.font = '600 ' + Math.round(H * .105) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, tabBot + H * .17); }
       }
       // barras de compasso
       g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1.2;
@@ -268,33 +269,30 @@
   function updateRecUi() { const b = $('#recordBtn'); if (b) { b.textContent = rec ? '■ Parar gravação' : '● Gravar'; b.classList.toggle('recording', !!rec); } }
   function drawRec() {
     if (!rec) return; const g = recC.getContext('2d'), W = recC.width, Hh = recC.height;
-    g.fillStyle = '#10100e'; g.fillRect(0, 0, W, Hh);
-    const grd = g.createRadialGradient(W / 2, 0, 0, W / 2, 0, 700); grd.addColorStop(0, '#24221d'); grd.addColorStop(1, 'rgba(16,16,14,0)'); g.fillStyle = grd; g.fillRect(0, 0, W, Hh);
-    g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    const nm = st.cur && st.cur.n ? String(st.cur.n).padStart(3, '0') : '♫';
-    g.fillStyle = '#c9a96b'; g.font = '700 44px system-ui,sans-serif'; g.fillText(nm, 36, 74);
-    const nw = g.measureText(nm).width; g.fillStyle = '#f0e7d3'; g.font = '600 34px system-ui,sans-serif';
-    let title = (st.cur && st.cur.title) || 'Soprano e Acordes CCB'; const maxT = W - 72 - nw - 24;
-    while (g.measureText(title).width > maxT && title.length > 4) title = title.slice(0, -2);
-    if (title !== ((st.cur && st.cur.title) || '')) title = title.trim() + '…';
-    g.fillText(title, 36 + nw + 24, 74);
-    g.fillStyle = '#b9ad96'; g.font = '500 24px system-ui,sans-serif';
-    const sub = [st.cur && st.cur.author, $('#keyBadge').textContent, $('#capoBadge').textContent].filter(Boolean).join('  ·  ');
-    g.fillText(sub, 36, 118);
-    g.fillStyle = '#c9a96b'; g.font = '600 24px system-ui,sans-serif'; g.fillText('Soprano e Acordes CCB', 36, 156);
-    // braço do violão
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, Hh); g.textBaseline = 'alphabetic';
+    // topo igual ao vídeo: SOLO / ACORDES + título
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = '900 64px system-ui,sans-serif'; g.fillText('SOLO', 28, 76);
+    g.fillStyle = '#ff8c1a'; g.font = '900 34px system-ui,sans-serif'; g.fillText('ACORDES', 30, 118);
+    g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '800 36px system-ui,sans-serif';
+    let title = (st.cur && st.cur.n ? String(st.cur.n).padStart(3, '0') + ' — ' : '') + ((st.cur && st.cur.title) || 'Soprano e Acordes CCB');
+    while (g.measureText(title).width > W - 300 && title.length > 6) title = title.slice(0, -2);
+    g.fillText(title, W - 28, 72);
+    g.fillStyle = '#cfcfcf'; g.font = '500 25px system-ui,sans-serif';
+    g.fillText([st.cur && st.cur.author, $('#keyBadge').textContent].filter(Boolean).join('  ·  '), W - 28, 108);
+    g.fillStyle = '#ff8c1a'; g.font = '700 24px system-ui,sans-serif'; g.fillText('Soprano e Acordes CCB', W - 28, 142);
+    g.textAlign = 'left';
+    // tablatura do soprano + acordes rolando (topo), braço em close (resto)
+    drawStrip(g, 0, rec.top, W, rec.stripH);
     const fbC = $('#fretboard');
-    g.save(); g.beginPath(); g.rect(18, rec.top, W - 36, rec.nh); g.clip(); g.fillStyle = '#0a0a09'; g.fillRect(18, rec.top, W - 36, rec.nh);
-    try { g.drawImage(fbC, 18, rec.top, W - 36, rec.nh); } catch (e) { }
-    g.restore(); g.strokeStyle = '#514735'; g.lineWidth = 2; g.strokeRect(18, rec.top, W - 36, rec.nh);
-    drawStrip(g, 18, rec.top + rec.nh + 10, W - 36, rec.stripH - 14); g.strokeRect(18, rec.top + rec.nh + 10, W - 36, rec.stripH - 14);
-    // progresso + tempo
-    const py = Hh - 64, pw = W - 72, pr = player.total ? Math.max(0, Math.min(1, player.beat / player.total)) : 0;
-    g.fillStyle = '#3a352a'; g.fillRect(36, py, pw, 8); g.fillStyle = '#c9a96b'; g.fillRect(36, py, Math.max(8, pw * pr), 8);
-    g.fillStyle = '#b9ad96'; g.font = '500 24px system-ui,sans-serif';
-    g.fillText(fmt(player.beat * player.spb) + ' / ' + fmt(player.total * player.spb), 36, Hh - 22);
-    g.textAlign = 'right'; g.fillStyle = '#e5484d'; g.beginPath(); g.arc(W - 150, Hh - 30, 9, 0, 7); g.fill();
-    g.fillStyle = '#f0e7d3'; g.fillText(fmt((performance.now() - rec.t0) / 1000), W - 36, Hh - 22); g.textAlign = 'left';
+    g.save(); g.beginPath(); g.rect(0, rec.top + rec.stripH, W, rec.nh); g.clip(); g.fillStyle = '#000'; g.fillRect(0, rec.top + rec.stripH, W, rec.nh);
+    try { g.drawImage(fbC, 0, rec.top + rec.stripH, W, rec.nh); } catch (e) { }
+    g.restore();
+    const py = Hh - 58, pw = W - 56, pr = player.total ? Math.max(0, Math.min(1, player.beat / player.total)) : 0;
+    g.fillStyle = '#333'; g.fillRect(28, py, pw, 8); g.fillStyle = '#ff8c1a'; g.fillRect(28, py, Math.max(8, pw * pr), 8);
+    g.fillStyle = '#cfcfcf'; g.font = '500 24px system-ui,sans-serif';
+    g.fillText(fmt(player.beat * player.spb) + ' / ' + fmt(player.total * player.spb), 28, Hh - 18);
+    g.textAlign = 'right'; g.fillStyle = '#e5484d'; g.beginPath(); g.arc(W - 140, Hh - 26, 9, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.fillText(fmt((performance.now() - rec.t0) / 1000), W - 28, Hh - 18); g.textAlign = 'left';
   }
   function recLoop() { if (!rec) return; drawRec(); rec.raf = requestAnimationFrame(recLoop); }
   function startRec() {
@@ -304,10 +302,9 @@
     player.init();
     if (!player.rec) { status('Áudio ainda não está pronto para gravar. Toque em ▶ uma vez e tente de novo.'); return; }
     pause(); player.seek(0); fb.reset(); frame(true);
-    const fbC = $('#fretboard'); const W = 720;
-    const nh = Math.max(200, Math.round(W * (fbC.clientHeight || 300) / (fbC.clientWidth || 720) / 2) * 2);
-    const top = 180, bar = 90, stripH = 210;
-    recC.width = W; recC.height = Math.round((top + nh + stripH + bar) / 2) * 2;
+    const W = 720, Hh = 1280; // vertical 9:16, igual à tela do vídeo
+    const top = 160, stripH = 300, bar = 80, nh = Hh - top - stripH - bar;
+    recC.width = W; recC.height = Hh;
     const mime = pickMime();
     rec = { mime, chunks: [], t0: performance.now(), ending: false, stopping: false, nh, top, stripH, raf: 0, tail: 0, mr: null };
     try {
@@ -412,7 +409,9 @@
   fb.last = 0;
 
   // restaura preferências
-  ['mode', 'guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
+  ['guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
+  $('#mode').value = (prefs.mode === 'sacordes_suave') ? 'sacordes_suave' : 'sacordes'; // exibição sempre soprano + acordes
+  $('#screenMode').value = 'guitar'; $('#scoreStage').classList.add('hidden'); $('#chordBar').style.display = 'none';
   applyCam(prefs.camMode === 'follow' ? 'left' : (prefs.camMode || 'left'), false);
   window.__dh = { st, player, fb, openHymn, rebuild };
   loadCatalog().then(() => openHymn(prefs.last || 1));

@@ -51,3 +51,39 @@ html,body{height:auto;min-height:100%;overflow-y:auto;overscroll-behavior-y:auto
 
 /* Soprano e Acordes: preto + laranja, braço grande */
 .top{background:#000f}.brand{color:#ff8c1a}.neck{background:#000;height:clamp(480px,64vw,760px)}@media(max-width:520px){.neck{height:600px}}
+
+/* ===== v1.1: tela igual ao vídeo (vertical, preto, laranja) ===== */
+body.reel{background:#000}
+body.reel .wrap{max-width:560px;padding:0;margin:auto}
+.reelStage{background:#000;border:0;border-radius:0;padding:0;margin:0;display:flex;flex-direction:column;height:100dvh;min-height:560px}
+.reelHead{display:flex;gap:14px;align-items:flex-start;padding:14px 16px 6px;background:#000}
+.reelWords{line-height:.95;flex:none}
+.rwSolo{font:900 clamp(30px,9vw,44px)/.95 system-ui,sans-serif;letter-spacing:1px;color:#fff}
+.rwChords{font:900 clamp(17px,5vw,24px)/1.1 system-ui,sans-serif;letter-spacing:3px;color:#ff8c1a}
+.reelTitle{min-width:0;flex:1;text-align:right}
+.reelTitle .hymn-title{font-size:clamp(19px,5.4vw,27px);font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reelTitle .muted{font-size:13px;color:#cfcfcf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reelBrand{font-size:12px;font-weight:700;color:#ff8c1a;margin-top:2px}
+.reelStage .neck{flex:1;min-height:0;height:auto;border:0;border-radius:0;background:#000;display:flex;flex-direction:column}
+.reelStage #tabStrip{flex:0 0 27%;width:100%;background:#000;border:0;border-bottom:1px solid #2a2a2a}
+.reelStage #fretboard{flex:1 1 auto;min-height:0;width:100%}
+.reelControls{display:flex;align-items:center;gap:7px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));background:#000;flex-wrap:wrap}
+.reelControls button{background:#161616;border:1px solid #333;color:#fff;border-radius:999px;padding:9px 13px;font-weight:700}
+.reelControls #playBtn{background:#ff8c1a;border-color:#ff8c1a;color:#000;font-size:18px;padding:9px 18px}
+.reelControls #recordBtn{color:#ff8a8d}
+.reelControls .progress-wrap{flex:1 1 90px;min-width:70px}
+.reelControls .progress{width:100%;accent-color:#ff8c1a}
+.reelControls .time{font-size:12px;color:#cfcfcf}
+body.reel .status{padding:4px 14px;margin:0;background:#000}
+body.reel .toolbar.discreet,body.reel .options,body.reel .chordbar,body.reel .layout{margin:8px;border-radius:12px}
+body.reel .toolbar.discreet{opacity:.92}
+.stage.present.reelStage{height:100dvh}
+.stage.present .reelHead,.stage.present .reelControls{display:none}
+.stage.present .neck{height:auto;flex:1}
+@media(min-width:700px){.reelStage{border-left:1px solid #222;border-right:1px solid #222}}
+
+.reelTitle .hymn-title{white-space:normal;font-size:clamp(16px,4.6vw,23px);line-height:1.12}
+@media(max-width:560px){.reelControls{flex-wrap:nowrap;gap:5px;padding:8px 7px calc(8px + env(safe-area-inset-bottom))}
+.reelControls button{padding:8px 10px;font-size:13px;white-space:nowrap}
+.reelControls #stopBtn,.reelControls #restartBtn,.reelControls .presentBtn{display:none}
+.reelControls .time{display:none}.reelControls #playBtn{padding:8px 15px}}

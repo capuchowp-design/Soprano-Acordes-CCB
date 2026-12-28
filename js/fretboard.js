@@ -37,7 +37,7 @@
       this.str = [0, 0, 0, 0, 0, 0].map(() => ({ amp: 0, rt0: 0, freq: 9 }));
       this.ob = [0, 1, 2, 3, 4, 5].map(() => ({ a: 0, on: false })); this.rhN = [[], [], [], []];
       this.rh = RH_NAME.map((n, k) => ({ s: RH_REST[k], y: null, rt0: -9, pulse: 0 }));
-      this.last = -1; this.spb = 1; this.now = 0; this.idx = 0; this.cams = null; this.views = null; this.reg = null;
+      this.mel = []; this.jump = null; this.lastMel = -1; this.last = -1; this.spb = 1; this.now = 0; this.idx = 0; this.cams = null; this.views = null; this.reg = null;
       this.resize();
     }
     resize() {
@@ -47,9 +47,9 @@
     }
     /** modos: full (inteiro), right (mão direita), left (mão esquerda), both (as duas mãos, tela dividida) */
     setCamMode(m) { m = m === 'follow' ? 'left' : m; this.camMode = ['full', 'right', 'left', 'both'].includes(m) ? m : 'full'; this.cams = null; }
-    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
+    setNotes(notes, opts) { this.notes = notes.slice().sort((a, b) => a.t - b.t); this.mel = this.notes.filter(n => n.role === 'melody' || n.role === 'solo'); this.jump = null; this.lastMel = -1; this.type = opts.type; this.capo = opts.capo || 0; this.idx = 0;
       this.rhN = [[], [], [], []]; this.notes.forEach(n => this.rhN[n.s >= 3 ? 0 : n.s === 2 ? 1 : n.s === 1 ? 2 : 3].push(n)); this.reset(); }
-    reset() { this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
+    reset() { this.jump = null; this.lastMel = -1; this.fing.forEach(f => { f.a = 0; f.on = false; f.px = null; }); this.str.forEach(s => { s.amp = 0; }); this.ob.forEach(o => { o.a = 0; }); this.rh.forEach(r => { r.pulse = 0; }); this.reg = null; this.cams = null; this.rh.forEach(r => { r.y = null; }); }
     pluck(s, t, vel) {
       const st = this.str[s]; st.amp = Math.min(1, .55 + vel * .7); st.rt0 = now_s(); st.freq = 8 + (5 - s) * .5;
       const k = s >= 3 ? 0 : s === 2 ? 1 : s === 1 ? 2 : 3; this.rh[k].rt0 = now_s();
@@ -67,9 +67,9 @@
     target(v) {
       const full = this.fullCam(v.w, v.h); if (v.k === 'full') return full; const a = ANG * .5;
       if (v.k === 'right') { const vw = v.two ? 240 : 340; return { cx: -(v.two ? 582 : 566), cy: -2, s: clamp(v.w / vw, full.s, 5.2), a }; }
-      const reg = this.reg || { lo: 1, hi: 5 }; const dLo = D(Math.max(0, reg.lo - 1.3)), dHi = D(reg.hi + .9);
+      let reg = this.reg || { lo: 1, hi: 5 }; if (reg.hi <= 6) reg = { lo: Math.min(reg.lo, 1), hi: Math.max(reg.hi, 5) }; const dLo = D(Math.max(0, reg.lo - 1.3)), dHi = D(reg.hi + .9);
       const minVW = v.w < 350 ? 175 : v.w < 600 ? 225 : 400; const vw = Math.max(minVW, (dHi - dLo) * 1.3 + 70);
-      return { cx: -(dLo + dHi) / 2, cy: -2, s: clamp(v.w / vw, full.s, 5.2), a };
+      return { cx: -(dLo + dHi) / 2, cy: -2, s: clamp(Math.max(v.w / vw, v.h / 142), full.s, 6.5), a: -0.30 };
     }
     update(now, dt, spb) {
       this.spb = spb || 1; const N = this.notes;
@@ -101,6 +101,13 @@
       this.fing.forEach(f => { f.a += ((f.on ? 1 : 0) - f.a) * (1 - Math.exp(-dt * (f.on ? 22 : 11))); });
       this.str.forEach(s => { s.amp *= Math.exp(-dt * 2.4); });
       this.now = now; this.act = act;
+      // marcador que PULA de uma nota do soprano para a outra ao tocar
+      let mi2 = -1; for (let i = 0; i < this.mel.length; i++) { if (this.mel[i].t <= now + 1e-6) mi2 = i; else break; }
+      if (mi2 >= 0 && mi2 !== this.lastMel) {
+        const pos = n => { const af = this.capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(this.capo) + D(this.capo + 1)) / 2; return { x: -dp, y: SY(n.s, dp) }; };
+        const to = pos(this.mel[mi2]); const from = this.lastMel >= 0 && this.mel[this.lastMel] ? pos(this.mel[this.lastMel]) : to;
+        this.jump = { from, to, t0: now_s(), dur: .34 }; this.lastMel = mi2;
+      }
       const top = act.find(n => n.role === 'melody' || n.role === 'solo') || act[0] || null;
       const last = [...N].reverse().find(n => n.t <= now + 1e-6 && (n.role === 'melody' || n.role === 'solo'));
       this.cur = last || top; this.draw(now);
@@ -129,8 +136,9 @@
       x.beginPath(); x.moveTo(0, -hh(0)); x.lineTo(158, -hh(158)); x.bezierCurveTo(182, -hh(170), 196, -22, 196, 0); x.bezierCurveTo(196, 22, 182, hh(170), 158, hh(158)); x.lineTo(0, hh(0)); x.closePath();
       const hg = x.createLinearGradient(0, -40, 0, 40); hg.addColorStop(0, '#1c1b18'); hg.addColorStop(1, '#0d0d0c'); x.fillStyle = hg; x.fill(); x.lineWidth = 2.2; x.strokeStyle = GOLD; x.stroke();
       // braço (madeira) e espelho
-      const L = 462; x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); x.fillStyle = '#12110f'; x.fill();
-      x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); x.fillStyle = '#070706'; x.fill();
+      const L = 462; x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
+      x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); const rg = x.createLinearGradient(0, -30, 0, 30); rg.addColorStop(0, '#2e1a10'); rg.addColorStop(.55, '#1c0f08'); rg.addColorStop(1, '#120905'); x.fillStyle = rg; x.fill();
+      x.strokeStyle = 'rgba(140,90,50,.28)'; x.lineWidth = .7; for (let gy = -24; gy <= 24; gy += 6) { x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
       x.lineWidth = 1.5; x.strokeStyle = GOLD; x.stroke();
       // marcadores
       x.fillStyle = 'rgba(232,218,178,.85)';
@@ -148,7 +156,7 @@
       const vs = this.views || this.layout(); const cams = this.cams || vs.map(v => this.target(v));
       vs.forEach((v, i) => this.scene(x, v, cams[i], now));
       if (vs.length > 1) { x.fillStyle = 'rgba(216,193,140,.55)'; if (vs[0].w === W) x.fillRect(0, vs[0].h, W, 2); else x.fillRect(vs[0].w, 0, 2, H); }
-      const c = this.cur; if (c) { x.fillStyle = '#f1dfb8'; x.font = '600 15px system-ui,sans-serif'; x.textAlign = 'left'; const nm = NAMES[((c.p % 12) + 12) % 12] + (Math.floor(c.p / 12) - 1); x.fillText(`${nm} • corda ${c.s + 1} • ${c.f === 0 ? 'solta' : 'casa ' + c.f}${c.fin ? ' • dedo ' + c.fin : ''}`, 16, 24); }
+      const c = null; if (c) { x.fillStyle = '#f1dfb8'; x.font = '600 15px system-ui,sans-serif'; x.textAlign = 'left'; const nm = NAMES[((c.p % 12) + 12) % 12] + (Math.floor(c.p / 12) - 1); x.fillText(`${nm} • corda ${c.s + 1} • ${c.f === 0 ? 'solta' : 'casa ' + c.f}${c.fin ? ' • dedo ' + c.fin : ''}`, 16, 24); }
       x.textAlign = 'left';
     }
     scene(x, v, cam, now) {
@@ -159,8 +167,8 @@
       x.save(); x.translate(v.x + W / 2, v.y + H / 2); x.scale(s, s); x.rotate(cam.a); x.translate(-cam.cx, -cam.cy);
       this.drawBody(x, s); this.drawNeck(x, s);
       // números das casas (relativos ao capotraste, como na "casa" da legenda)
-      x.font = `800 ${(15 / s).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.fillStyle = '#ffffff';
-      for (let n = capo + 1; n <= 19; n++) { const cd = (D(n - 1) + D(n)) / 2; const gap = (D(n) - D(n - 1)) * s; const step = Math.max(1, Math.ceil(17 / gap)); if ((n - capo) % step) continue; x.fillText(String(n - capo), -cd, fbh(cd) + 15 / s + 1); }
+      x.font = `900 ${(24 / s).toFixed(2)}px system-ui,sans-serif`; x.textAlign = 'center'; x.fillStyle = '#ffffff'; x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 6 / s;
+      for (let n = capo + 1; n <= 19; n++) { const cd = (D(n - 1) + D(n)) / 2; const gap = (D(n) - D(n - 1)) * s; const step = Math.max(1, Math.ceil(17 / gap)); if ((n - capo) % step) continue; x.fillText(String(n - capo), -cd, -fbh(cd) - 12 / s); } x.shadowBlur = 0;
       // cordas
       const px = v => v / s; const base = [1.5, 1.8, 2.2, 2.7, 3.2, 3.7].map(w => w * (nylon ? 1 : .9)); const wk = .8 + .2 * clamp(s / 1.2, .5, 1.8);
       for (let si = 0; si < 6; si++) {
@@ -192,6 +200,22 @@
       }
       // mão esquerda (1 2 3 4)
       this.fing.forEach((f, k) => { if (f.a < .02 || f.px === null) return; this.bubble(x, f.px, f.py, clamp(11 / s, 7, 13), LH_COL[k], String(k + 1), Math.min(1, f.a * 1.05)); });
+      // acompanhamento (acordes) discreto; soprano grande e brilhando
+      (this.act || []).forEach(n => { const af = capo + Math.max(1, n.f); const dp = n.f > 0 ? D(af) - (D(af) - D(af - 1)) * .3 : (D(capo) + D(capo + 1)) / 2;
+        if (n.role === 'melody' || n.role === 'solo') this.bubble(x, -dp, SY(n.s, dp), clamp(17 / s, 10, 19), '#ff8c1a', n.f === 0 ? '0' : String(n.f), 1);
+        else { x.save(); x.globalAlpha = .5; x.beginPath(); x.arc(-dp, SY(n.s, dp), clamp(7 / s, 4, 8), 0, 7); x.fillStyle = '#ffd9a8'; x.fill(); x.restore(); } });
+      // o salto: arco + bolinha laranja voando de uma nota para a outra
+      if (this.jump && v.k !== 'right') {
+        const u = Math.min(1, (rt - this.jump.t0) / this.jump.dur), e = 1 - Math.pow(1 - u, 2);
+        const jx = this.jump.from.x + (this.jump.to.x - this.jump.from.x) * e;
+        const jy = this.jump.from.y + (this.jump.to.y - this.jump.from.y) * e - Math.sin(Math.PI * u) * (26 / Math.max(1, s * .55));
+        x.save(); x.strokeStyle = 'rgba(255,140,26,.75)'; x.lineWidth = Math.max(1.4, 3 / s); x.setLineDash([6 / s, 5 / s]);
+        x.beginPath(); for (let i = 0; i <= 24; i++) { const uu = i / 24; const ax = this.jump.from.x + (this.jump.to.x - this.jump.from.x) * uu; const ay = this.jump.from.y + (this.jump.to.y - this.jump.from.y) * uu - Math.sin(Math.PI * uu) * (26 / Math.max(1, s * .55)); if (i) x.lineTo(ax, ay); else x.moveTo(ax, ay); } x.stroke(); x.setLineDash([]);
+        x.shadowColor = '#ff8c1a'; x.shadowBlur = 26 / s; x.beginPath(); x.arc(jx, jy, clamp(13 / s, 8, 15), 0, 7); x.fillStyle = '#ff8c1a'; x.fill();
+        x.shadowBlur = 0; x.beginPath(); x.arc(jx, jy, clamp(5.5 / s, 3.5, 6.5), 0, 7); x.fillStyle = '#fff'; x.fill();
+        if (u >= 1) { const pu = Math.min(1, (rt - this.jump.t0 - this.jump.dur) / .45); if (pu < 1) { x.beginPath(); x.arc(this.jump.to.x, this.jump.to.y, clamp(17 / s, 10, 19) * (1 + pu * 1.5), 0, 7); x.lineWidth = Math.max(1.2, 3 / s); x.strokeStyle = `rgba(255,140,26,${(.8 * (1 - pu)).toFixed(2)})`; x.stroke(); } }
+        x.restore();
+      }
       // corda solta: anel "0" antes da pestana (como o "o" dos diagramas de acordes)
       const chips = [];
       if (v.k !== 'right') this.ob.forEach((o, si) => {
@@ -209,7 +233,7 @@
       // legenda da vista
       x.font = '700 12px system-ui,sans-serif'; x.textAlign = 'left'; x.fillStyle = 'rgba(216,193,140,.9)';
       if (this.camMode === 'both') x.fillText(v.k === 'right' ? 'MÃO DIREITA (p i m a)' : 'MÃO ESQUERDA (1 2 3 4)', v.x + 10, v.y + v.h - 10);
-      if (v.k !== 'right') { x.fillStyle = 'rgba(255,255,255,.8)'; x.fillText('○ 0 = corda solta (sem dedo)', v.x + 10, v.y + v.h - (this.camMode === 'both' ? 28 : 10)); }
+      
       x.restore();
     }
     /** Anel "0" = corda solta (toca sem apertar nenhuma casa). */

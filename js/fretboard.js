@@ -71,8 +71,8 @@
       if (v.k === 'right') { const vw = v.two ? 240 : 340; return { cx: -(v.two ? 582 : 566), cy: -2, s: clamp(v.w / vw, full.s, 5.2), a }; }
       let reg = this.reg || { lo: 1, hi: 5 }; if (reg.hi <= 6) reg = { lo: Math.min(reg.lo, 1), hi: Math.max(reg.hi, 5) }; const dLo = D(Math.max(0, reg.lo - 1.3)), dHi = D(reg.hi + .9);
       // diagonal dos prints: cabeça/tarraxas no topo-esquerda, braço descendo para a direita
-      const sc = clamp(v.w / 150, full.s, 3.4);
-      return { cx: -(dLo + dHi) / 2 + 66, cy: 0, s: sc, a: -2.18 };
+      const sc = clamp(v.w / 212, full.s, 3.4);
+      return { cx: -(dLo + dHi) / 2 + 44, cy: 14, s: sc, a: -2.55 };
     }
     update(now, dt, spb) {
       this.spb = spb || 1; const N = this.notes;
@@ -199,26 +199,31 @@
     drawNeck(x, s) {
       // cabeça com espessura: lateral deslocada + face com veio e verniz
       const hh = t => 31 + 6 * Math.min(1, t / 150);
-      const headPath = (dx, dy) => { x.beginPath(); x.moveTo(dx, -hh(0) + dy); x.lineTo(158 + dx, -hh(158) + dy); x.bezierCurveTo(182 + dx, -hh(170) + dy, 196 + dx, -22 + dy, 196 + dx, dy); x.bezierCurveTo(196 + dx, 22 + dy, 182 + dx, hh(170) + dy, 158 + dx, hh(158) + dy); x.lineTo(dx, hh(0) + dy); x.closePath(); };
-      x.save(); x.translate(7, 10); headPath(0, 0); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill(); x.restore();
-      for (let i = 7; i >= 1; i--) { headPath(-i * .8, i * 1.15); x.fillStyle = `rgb(${Math.round(52 - 4 * i)},${Math.round(33 - 2.6 * i)},${Math.round(18 - 1.4 * i)})`; x.fill(); }
+      const HS = .55; const headPath = (dx, dy) => { x.beginPath(); x.moveTo(dx, -hh(0) + dy); x.lineTo(158 * HS + dx, -hh(158) + dy); x.bezierCurveTo(182 * HS + dx, -hh(170) + dy, 196 * HS + dx, -22 + dy, 196 * HS + dx, dy); x.bezierCurveTo(196 * HS + dx, 22 + dy, 182 * HS + dx, hh(170) + dy, 158 * HS + dx, hh(158) + dy); x.lineTo(dx, hh(0) + dy); x.closePath(); };
+      x.save(); x.translate(-4, 16); headPath(0, 0); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill(); x.restore();
+      // parte de baixo da cabeça (underside): espessura visível abaixo da face
+      for (let i = 11; i >= 1; i--) { headPath(-i * .62, -i * .92); const u = i / 11; x.fillStyle = `rgb(${Math.round(64 - 34 * u)},${Math.round(42 - 22 * u)},${Math.round(26 - 14 * u)})`; x.fill(); }
+      headPath(-6.8, -10.1); x.strokeStyle = 'rgba(0,0,0,.7)'; x.lineWidth = 1.2; x.stroke();
       headPath(0, 0);
-      const hg = x.createLinearGradient(0, -42, 60, 42); hg.addColorStop(0, '#4b2d18'); hg.addColorStop(.42, '#2c1a0e'); hg.addColorStop(.75, '#1a1008'); hg.addColorStop(1, '#0d0805');
+      const hg = x.createLinearGradient(0, -42, 60, 42); hg.addColorStop(0, '#241a12'); hg.addColorStop(.45, '#17110c'); hg.addColorStop(1, '#0c0906');
       x.fillStyle = hg; x.fill();
       x.save(); headPath(0, 0); x.clip();
-      for (let gy = -38; gy <= 38; gy += 4.2) { x.strokeStyle = Math.abs(gy) % 12 < 4.2 ? 'rgba(214,150,88,.22)' : 'rgba(0,0,0,.28)'; x.lineWidth = .8;
-        x.beginPath(); x.moveTo(-4, gy); x.bezierCurveTo(60, gy + Math.sin(gy) * 2, 140, gy - Math.sin(gy) * 2, 198, gy * .72); x.stroke(); }
+      for (let gy = -38; gy <= 38; gy += 4.2) { x.strokeStyle = Math.abs(gy) % 12 < 4.2 ? 'rgba(214,150,88,.07)' : 'rgba(0,0,0,.18)'; x.lineWidth = .8;
+        x.beginPath(); x.moveTo(-4, gy); x.bezierCurveTo(34, gy + Math.sin(gy) * 2, 78, gy - Math.sin(gy) * 2, 110, gy * .72); x.stroke(); }
       const hgl = x.createLinearGradient(0, -45, 150, 45);
-      hgl.addColorStop(0, 'rgba(255,240,210,0)'); hgl.addColorStop(.42, 'rgba(255,240,210,.20)'); hgl.addColorStop(.58, 'rgba(255,255,255,.12)'); hgl.addColorStop(1, 'rgba(255,240,210,0)');
-      x.fillStyle = hgl; x.fillRect(-4, -46, 206, 92);
+      hgl.addColorStop(0, 'rgba(255,240,210,0)'); hgl.addColorStop(.42, 'rgba(255,240,210,.07)'); hgl.addColorStop(.58, 'rgba(255,255,255,.04)'); hgl.addColorStop(1, 'rgba(255,240,210,0)');
+      x.fillStyle = hgl; x.fillRect(-4, -46, 118, 92);
       x.restore();
-      headPath(0, 0); x.lineWidth = 2; x.strokeStyle = '#e9dcc0'; x.stroke();
+      headPath(0, 0); x.lineWidth = 1.1; x.strokeStyle = 'rgba(233,220,192,.75)'; x.stroke();
       headPath(0, 0); x.save(); x.translate(-3, 0); x.scale(.97, .94); x.lineWidth = 1; x.strokeStyle = 'rgba(233,220,192,.5)'; x.stroke(); x.restore();
-      // braço (madeira) e espelho
-      const L = 462; x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
-      x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); const rg = x.createLinearGradient(0, -30, 0, 30); rg.addColorStop(0, '#2e1a10'); rg.addColorStop(.55, '#1c0f08'); rg.addColorStop(1, '#120905'); x.fillStyle = rg; x.fill();
-      for (let gy = -26; gy <= 26; gy += 4.6) { x.strokeStyle = gy % 9 < 4.6 ? 'rgba(190,125,70,.13)' : 'rgba(90,55,28,.12)'; x.lineWidth = .8; x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
-      const sheen = x.createLinearGradient(0, -fbh(120), 0, fbh(120)); sheen.addColorStop(0,'rgba(255,214,150,0)'); sheen.addColorStop(.38,'rgba(255,214,150,.05)'); sheen.addColorStop(.55,'rgba(255,240,205,.07)'); sheen.addColorStop(.75,'rgba(255,214,150,.02)'); sheen.addColorStop(1,'rgba(0,0,0,.18)'); x.beginPath(); x.moveTo(0,-fbh(0)); for(let d=0;d<=L;d+=20)x.lineTo(-d,-fbh(d)); for(let d=L;d>=0;d-=20)x.lineTo(-d,fbh(d)); x.closePath(); x.fillStyle=sheen; x.fill();
+      // braço (madeira) e espelho; lateral inferior (underside) dá o 3D do braço
+      const L = 462;
+      x.beginPath(); for (let d = 0; d <= L; d += 20) { const px2 = -d - 3.4, py2 = -fbh(d) - 2 - 5.1; d ? x.lineTo(px2, py2) : x.moveTo(px2, py2); }
+      for (let d = L; d >= 0; d -= 20) x.lineTo(-d, -fbh(d) - 2); x.closePath();
+      const ug = x.createLinearGradient(0, -46, 0, -18); ug.addColorStop(0, '#17100a'); ug.addColorStop(1, '#4a3120'); x.fillStyle = ug; x.fill(); x.beginPath(); x.moveTo(0, -fbh(0) - 2); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d) - 2); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d) + 2); x.closePath(); const wg = x.createLinearGradient(0, -34, 0, 34); wg.addColorStop(0, '#4a2c17'); wg.addColorStop(.5, '#33200f'); wg.addColorStop(1, '#1d1208'); x.fillStyle = wg; x.fill();
+      x.beginPath(); x.moveTo(0, -fbh(0)); for (let d = 0; d <= L; d += 20) x.lineTo(-d, -fbh(d)); for (let d = L; d >= 0; d -= 20) x.lineTo(-d, fbh(d)); x.closePath(); const rg = x.createLinearGradient(0, -30, 0, 30); rg.addColorStop(0, '#2b1c11'); rg.addColorStop(.55, '#20130b'); rg.addColorStop(1, '#150d07'); x.fillStyle = rg; x.fill();
+      for (let gy = -26; gy <= 26; gy += 4.6) { x.strokeStyle = gy % 9 < 4.6 ? 'rgba(190,125,70,.05)' : 'rgba(90,55,28,.05)'; x.lineWidth = .8; x.beginPath(); x.moveTo(0, gy); for (let d = 0; d <= L; d += 46) x.lineTo(-d, gy + Math.sin(d / 90 + gy) * 1.6); x.stroke(); }
+      const sheen = x.createLinearGradient(0, -fbh(120), 0, fbh(120)); sheen.addColorStop(0,'rgba(255,214,150,0)'); sheen.addColorStop(.38,'rgba(255,214,150,.025)'); sheen.addColorStop(.55,'rgba(255,240,205,.035)'); sheen.addColorStop(.75,'rgba(255,214,150,.02)'); sheen.addColorStop(1,'rgba(0,0,0,.18)'); x.beginPath(); x.moveTo(0,-fbh(0)); for(let d=0;d<=L;d+=20)x.lineTo(-d,-fbh(d)); for(let d=L;d>=0;d-=20)x.lineTo(-d,fbh(d)); x.closePath(); x.fillStyle=sheen; x.fill();
       x.strokeStyle='rgba(245,230,200,.55)'; x.lineWidth=1.1; x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke(); x.beginPath(); for(let d=0;d<=L;d+=20){const px2=-d,py2=-fbh(d); d?x.lineTo(px2,py2):x.moveTo(px2,py2);} x.stroke();
       x.lineWidth = 1.5; x.strokeStyle = GOLD; x.stroke();
       // marcadores
@@ -229,37 +234,38 @@
       x.fillStyle = '#efe6cc'; x.fillRect(-1.2, -fbh(0) - 1, 3.4, 2 * fbh(0) + 2);
       // tarraxas 3D: eixo metálico, engrenagem, parafuso e botão com chanfro/sombra
       const col = [[5, 0], [4, 1], [3, 2], [2, 2], [1, 1], [0, 0]];
-      for (const [si, k] of col) { const top = si >= 3; const px = 40 + k * 42, py = (top ? -1 : 1) * (hh(px) - 7), dir = top ? -1 : 1;
+      for (const [si, k] of col) { const top = si >= 3; const px = (40 + k * 42) * .55, py = (top ? -1 : 1) * (hh(px) - 7), dir = top ? -1 : 1;
         // haste até o botão
         x.save(); x.lineCap = 'round';
-        x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 5.2; x.beginPath(); x.moveTo(px + 1.5, py + dir * 3 + 2); x.lineTo(px + 2.5, py + dir * 17 + 2); x.stroke();
+        x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 5.2; x.beginPath(); x.moveTo(px + 1.5, py + 2); x.lineTo(px - 9.5, py + (top ? 14 : -10)); x.stroke();
         const shaft = x.createLinearGradient(px - 3, 0, px + 5, 0); shaft.addColorStop(0, '#565b63'); shaft.addColorStop(.45, '#e8ebef'); shaft.addColorStop(1, '#6a6f78');
-        x.strokeStyle = shaft; x.lineWidth = 4.2; x.beginPath(); x.moveTo(px + 1, py + dir * 3); x.lineTo(px + 2, py + dir * 17); x.stroke(); x.restore();
+        x.strokeStyle = shaft; x.lineWidth = 4.2; x.beginPath(); x.moveTo(px, py); x.lineTo(px - 11, py + (top ? 12 : -12)); x.stroke(); x.restore();
         // engrenagem (disco dentado) atrás do eixo
-        x.save(); x.translate(px, py); x.fillStyle = '#7d838d';
-        x.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 6.1 : 7.3; const gx = Math.cos(a) * r, gy = Math.sin(a) * r; i ? x.lineTo(gx, gy) : x.moveTo(gx, gy); } x.closePath(); x.fill();
+        x.save(); x.translate(px, py); x.fillStyle = '#5d626a';
+        x.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 5.2 : 6.2; const gx = Math.cos(a) * r, gy = Math.sin(a) * r; i ? x.lineTo(gx, gy) : x.moveTo(gx, gy); } x.closePath(); x.fill();
         x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = .7; x.stroke(); x.restore();
         // eixo da corda (cilindro com enrolamento)
         x.beginPath(); x.arc(px + 1.6, py + 2, 5, 0, 7); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill();
-        const mg = x.createRadialGradient(px - 2, py - 2.4, .6, px, py, 5.6); mg.addColorStop(0, '#ffffff'); mg.addColorStop(.38, '#d7dbe1'); mg.addColorStop(.78, '#8b9099'); mg.addColorStop(1, '#4d5158');
+        const mg = x.createRadialGradient(px - 2, py - 2.4, .6, px, py, 5.6); mg.addColorStop(0, '#d8dade'); mg.addColorStop(.4, '#a8adb4'); mg.addColorStop(.78, '#767b83'); mg.addColorStop(1, '#454a51');
         x.beginPath(); x.arc(px, py, 5, 0, 7); x.fillStyle = mg; x.fill(); x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = .9; x.stroke();
-        x.beginPath(); x.arc(px, py, 3.1, 0, 7); x.strokeStyle = 'rgba(70,74,82,.75)'; x.lineWidth = 1.1; x.stroke();
+        x.beginPath(); x.arc(px, py, 3.1, 0, 7); x.strokeStyle = si >= 3 ? 'rgba(176,116,62,.9)' : 'rgba(70,74,82,.75)'; x.lineWidth = 1.3; x.stroke();
+        if (si >= 3) { x.beginPath(); x.arc(px, py, 4.1, 0, 7); x.strokeStyle = 'rgba(150,94,48,.65)'; x.lineWidth = 1; x.stroke(); }
         x.beginPath(); x.arc(px, py, 1.25, 0, 7); x.fillStyle = '#2d3036'; x.fill();
         x.beginPath(); x.moveTo(px - 1, py); x.lineTo(px + 1, py); x.strokeStyle = '#cfd4db'; x.lineWidth = .9; x.stroke();
         // botão (pá) com profundidade
-        x.save(); x.translate(px + 2, py + dir * 21); x.rotate(dir * .32);
-        const btn = (dx, dy) => { x.beginPath(); if (x.roundRect) x.roundRect(-12.5 + dx, -8 + dy, 25, 16, 7); else x.rect(-12.5 + dx, -8 + dy, 25, 16); };
+        x.save(); x.translate(px - 13, py + (top ? 14 : -14)); x.rotate(-.5);
+        const btn = (dx, dy) => { x.beginPath(); if (x.roundRect) x.roundRect(-10 + dx, -5.6 + dy, 20, 11.2, 5); else x.rect(-10 + dx, -5.6 + dy, 20, 11.2); };
         btn(2.2, 3.4); x.fillStyle = 'rgba(0,0,0,.55)'; x.fill();
         btn(-1.2, 1.8); x.fillStyle = '#565b63'; x.fill();
-        btn(0, 0); const tg = x.createLinearGradient(-12, -8, 12, 8); tg.addColorStop(0, '#ffffff'); tg.addColorStop(.34, '#d9dde3'); tg.addColorStop(.68, '#9aa0a9'); tg.addColorStop(1, '#5d626b');
+        btn(0, 0); const tg = x.createLinearGradient(-10, -6, 10, 6); tg.addColorStop(0, '#c9ccd1'); tg.addColorStop(.4, '#9ba0a7'); tg.addColorStop(.75, '#6f747c'); tg.addColorStop(1, '#4c5057');
         x.fillStyle = tg; x.fill(); x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 1; x.stroke();
         btn(0, 0); x.save(); x.clip();
-        const bgl = x.createLinearGradient(-12, -8, 8, 8); bgl.addColorStop(0, 'rgba(255,255,255,.75)'); bgl.addColorStop(.45, 'rgba(255,255,255,.08)'); bgl.addColorStop(1, 'rgba(0,0,0,.28)');
-        x.fillStyle = bgl; x.fillRect(-13, -9, 26, 18);
+        const bgl = x.createLinearGradient(-10, -6, 8, 6); bgl.addColorStop(0, 'rgba(255,255,255,.32)'); bgl.addColorStop(.45, 'rgba(255,255,255,.04)'); bgl.addColorStop(1, 'rgba(0,0,0,.3)');
+        x.fillStyle = bgl; x.fillRect(-11, -7, 22, 14);
         x.strokeStyle = 'rgba(90,96,106,.5)'; x.lineWidth = 1;
-        for (let rx = -7; rx <= 7; rx += 3.5) { x.beginPath(); x.moveTo(rx, -6.5); x.lineTo(rx, 6.5); x.stroke(); }
+        for (let rx = -6; rx <= 6; rx += 3) { x.beginPath(); x.moveTo(rx, -4.4); x.lineTo(rx, 4.4); x.stroke(); }
         x.restore();
-        x.beginPath(); x.moveTo(-8, -4.6); x.lineTo(7, -4.6); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 1.7; x.lineCap = 'round'; x.stroke();
+        x.beginPath(); x.moveTo(-6.5, -3.4); x.lineTo(5.5, -3.4); x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 1.3; x.lineCap = 'round'; x.stroke();
         x.restore(); }
     }
     draw(now) {
@@ -283,7 +289,7 @@
     scene(x, v, cam, now) {
       const W = v.w, H = v.h;
       x.save(); x.beginPath(); x.rect(v.x, v.y, v.w, v.h); x.clip();
-      const bgr = x.createRadialGradient(v.x + W / 2, v.y + H / 2, 20, v.x + W / 2, v.y + H / 2, Math.max(W, H) * .75); bgr.addColorStop(0, '#33291f'); bgr.addColorStop(.55, '#1d1712'); bgr.addColorStop(1, '#090706'); x.fillStyle = bgr; x.fillRect(v.x, v.y, W, H);
+      const bgr = x.createRadialGradient(v.x + W * .62, v.y + H * .42, 20, v.x + W * .55, v.y + H * .5, Math.max(W, H) * .8); bgr.addColorStop(0, '#3b322a'); bgr.addColorStop(.5, '#282019'); bgr.addColorStop(1, '#0e0b09'); x.fillStyle = bgr; x.fillRect(v.x, v.y, W, H);
       const s = cam.s; const nylon = this.type === 'nylon'; const capo = this.capo, rt = now_s();
       x.save(); x.translate(v.x + W / 2, v.y + H / 2); x.scale(s, s); x.rotate(cam.a); x.translate(-cam.cx, -cam.cy);
       this.drawBody(x, s); this.drawNeck(x, s);
@@ -301,7 +307,7 @@
         const amp = st.amp * (nylon ? 4.2 : 3.4) * (1 - si * .05); const ph = (rt - st.rt0) * st.freq * 6.2832;
         const path = (dy, lw, style, dash) => { x.beginPath(); const n = 40; for (let i = 0; i <= n; i++) { const u = i / n; const d = dStart + (BRIDGE_D - dStart) * u; const y = SY(si, d) + dy + Math.sin(Math.PI * u) * Math.sin(ph) * amp; if (i) x.lineTo(-d, y); else x.moveTo(-d, y); } x.lineWidth = lw; x.strokeStyle = style; x.stroke(); };
         // trecho morto (pestana/capo → dedo) e trecho até a tarraxa
-        x.lineCap = 'round'; const hd = 40 + (si >= 3 ? 5 - si : si) * 42 + 0; const postX = si >= 3 ? 40 + (5 - si) * 42 : 40 + si * 42; const postY = (si >= 3 ? -1 : 1) * (31 + 6 * Math.min(1, postX / 150) - 7);
+        x.lineCap = 'round'; const hd = 40 + (si >= 3 ? 5 - si : si) * 42 + 0; const postX = (si >= 3 ? 40 + (5 - si) * 42 : 40 + si * 42) * .55; const postY = (si >= 3 ? -1 : 1) * (31 + 6 * Math.min(1, postX / 150) - 7);
         x.beginPath(); x.moveTo(postX, postY); x.lineTo(0, SY(si, 0)); x.lineWidth = w * .8; x.strokeStyle = 'rgba(210,205,190,.55)'; x.stroke();
         if (dStart > 0) { x.beginPath(); x.moveTo(0, SY(si, 0)); x.lineTo(-dStart, SY(si, dStart)); x.lineWidth = w * .8; x.strokeStyle = 'rgba(200,196,182,.35)'; x.stroke(); }
         path(w * .9, w * 1.2, 'rgba(0,0,0,.45)');
@@ -311,8 +317,8 @@
       }
       // capotraste
       if (capo > 0) {
-        const d = D(capo) - 4.5, h = fbh(d) + 3.5; const g = x.createLinearGradient(-d - 8, 0, -d + 8, 0); g.addColorStop(0, '#171717'); g.addColorStop(.5, '#6f6f6f'); g.addColorStop(1, '#171717');
-        x.fillStyle = g; x.beginPath(); x.roundRect ? x.roundRect(-d - 3.6, -h, 7.2, 2 * h, 3.4) : x.rect(-d - 3.6, -h, 7.2, 2 * h); x.fill();
+        const d = D(capo) - 4.5, h = fbh(d) + 3.5; const g = x.createLinearGradient(-d - 8, 0, -d + 8, 0); g.addColorStop(0, '#101010'); g.addColorStop(.5, '#4a4a4a'); g.addColorStop(1, '#101010');
+        x.fillStyle = g; x.beginPath(); x.roundRect ? x.roundRect(-d - 2.4, -h, 4.8, 2 * h, 2.4) : x.rect(-d - 2.4, -h, 4.8, 2 * h); x.fill();
         if (v.k !== 'left') { x.save(); x.translate(-d, -h - 6 / s); x.fillStyle = '#e8d9b0'; x.font = `700 ${(12 / s).toFixed(2)}px system-ui,sans-serif`; x.fillText('CAPO ' + capo, 0, 0); x.restore(); }
       }
       // mão direita (p i m a): bolinha centrada na corda; pulsa ao palhetar

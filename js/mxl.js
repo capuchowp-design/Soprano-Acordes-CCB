@@ -201,7 +201,8 @@
   /** Ordem de execução dos compassos considerando repetições e casas (voltas).
       Devolve [{mi, verse}]: verse = verso cantado naquela passagem (1 fora da
       repetição, ex.: coro/"Final"), para a letra acompanhar cada verso. */
-  function unroll(sc) {
+  function unroll(sc, opts) {
+    const oneVerse = opts && opts.verseMode === 'one';
     const M = sc.measures, N = M.length, order = [];
     let i = 0, repStart = 0, pass = 1, back = false, inSection = false, guard = 0;
     while (i < N && guard++ < N * 16) {
@@ -217,10 +218,13 @@
       }
       back = false;
       order.push({ mi: i, verse: inSection ? pass : 1 });
-      if (m.repeatBack) {
+      if (m.repeatBack && !oneVerse) {
         const P = m.repeatPasses || m.times || 2;
         if (pass < P) { pass++; i = repStart; back = true; inSection = true; continue; }
       }
+      /* Um verso só: não volta para o verso 2/3; segue para a casa do último
+         verso (pulada, pois não é do verso 1) e depois o coro/"Final".
+         Nos hinos sem repetição a escrita já é um verso + coro: toca tudo. */
       i++;
       if (inSection && i > (m.sectionEnd !== undefined ? m.sectionEnd : -1)) { inSection = false; pass = 1; }
     }
@@ -267,5 +271,22 @@
     return r.sort((a, b) => a.t - b.t || a.p - b.p);
   }
 
-  DH.mxl = { parseScore, unroll, extractVoices, allNotes, meterInfo };
+  /* Todas as sílabas escritas, de qualquer voz (soprano, contralto, tenor,
+     baixo): algumas só estão no contralto e sumiam da letra do vídeo. */
+  function lyricEvents(sc) {
+    const byKey = new Map();
+    sc.parts.forEach((part, pi) => {
+      for (const n of part.notes) {
+        if (!n.lyrs) continue;
+        for (const [vn, ly] of Object.entries(n.lyrs)) {
+          if (!ly || !ly.text) continue;
+          const k = n.t.toFixed(3) + '|' + vn;
+          if (!byKey.has(k)) byKey.set(k, { t: n.t, m: n.m, verse: parseInt(vn) || 1, text: ly.text, syl: ly.syl });
+        }
+      }
+    });
+    return [...byKey.values()].sort((a, b) => a.t - b.t || a.verse - b.verse);
+  }
+
+  DH.mxl = { parseScore, unroll, extractVoices, allNotes, meterInfo, lyricEvents };
 })(typeof window !== 'undefined' ? window : globalThis);

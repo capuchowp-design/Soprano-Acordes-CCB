@@ -48,7 +48,7 @@
   function loadScore(buf, meta) {
     pause(); let sc;
     try { sc = DH.mxl.parseScore(DH.xml.loadMusicXML(buf)); } catch (e) { status('Arquivo inválido: ' + e.message); return; }
-    st.sc = sc; st.lines = DH.mxl.extractVoices(sc); st.order = DH.mxl.unroll(sc);
+    st.sc = sc; st.lines = DH.mxl.extractVoices(sc); st.order = DH.mxl.unroll(sc, { verseMode: $('#verseMode').value }); st.lyricsAll = DH.mxl.lyricEvents(sc); st.lyricTlFor = null;
     const title = meta.title || sc.title || 'Sem título'; const author = meta.author || sc.composer || '';
     st.cur = { n: meta.n, title, author, user: !!meta.user }; st.introDone = false;
     $('#hymnTitle').textContent = title; $('#hymnMeta').textContent = [meta.n ? 'Hino ' + meta.n : '', author || (meta.user ? 'Arquivo enviado por você' : '')].filter(Boolean).join(' · ');
@@ -153,6 +153,24 @@
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (tl[mid].tl <= beat + 1e-6) lo = mid; else hi = mid - 1; }
     return lo >= 0 ? tl[lo].name : (tl[0] ? tl[0].name : '');
   }
+  /* Letra completa na linha do tempo: sílabas de qualquer voz (inclusive as
+     que só estão no contralto), repetidas a cada verso quando só há verso 1. */
+  function lyricTimeline() {
+    if (st.lyricTlFor === player.entries) return st.lyricTl;
+    st.lyricTlFor = player.entries; const out = [];
+    const byT = new Map();
+    for (const ly of (st.lyricsAll || [])) { const k = ly.t.toFixed(3); if (!byT.has(k)) byT.set(k, []); byT.get(k).push(ly); }
+    for (const e of player.entries) {
+      const m = st.sc.measures[e.mi];
+      for (const [k, list] of byT) {
+        const t = parseFloat(k); if (t < m.start - 1e-6 || t >= m.start + m.len - 1e-6) continue;
+        const ly = list.find(x => x.verse === e.verse) || (e.verse !== 1 ? list.find(x => x.verse === 1) : null);
+        if (ly) out.push({ tl: e.tl0 + (t - m.start), text: ly.text, syl: ly.syl });
+      }
+    }
+    out.sort((a, b) => a.tl - b.tl);
+    st.lyricTl = out; return out;
+  }
   function drawStrip(g, x0, y0, W, H) {
     // Tablatura simples e legível: fundo liso, linhas e números brancos,
     // sem brilho/sombra. Só a nota atual e a linha do "agora" em laranja fino.
@@ -180,11 +198,16 @@
         g.fillStyle = now ? DH.getAccent() : (past ? 'rgba(255,255,255,.42)' : '#ffffff');
         g.font = (now ? '800 ' : '650 ') + fs + 'px system-ui,sans-serif'; g.textAlign = 'center';
         g.fillText(String(n.f), x, y + 1);
-        const ly = (n.lyrs && n.lyrs[String(ev.verse || 1)]) || n.lyr || (n.lyrs && (n.lyrs['1'] || Object.values(n.lyrs)[0]));
-        if (ly && ly.text && x - lastLyX > Math.max(54, H * .42)) { lastLyX = x; g.fillStyle = now ? '#ffffff' : 'rgba(255,255,255,.82)'; g.font = '600 ' + Math.round(H * .095) + 'px Georgia,serif'; g.fillText(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), x, Math.min(y0 + H * .94, tabBot + H * .16)); }
       }
       g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1;
       for (const e of player.entries) { const x = X(e.tl0); if (x > x0 && x < x0 + W) { g.beginPath(); g.moveTo(x, tabTop); g.lineTo(x, tabBot); g.stroke(); } }
+      if ($('#lyrics').value === 'on') { const lt = lyricTimeline();
+        lt.forEach((ly, i) => { const x = X(ly.tl); if (x < x0 - 40 || x > x0 + W + 40) return;
+          const nx = lt[i + 1] ? X(lt[i + 1].tl) - x : 999, label = ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : '');
+          let fs2 = Math.round(H * .095); g.font = '600 ' + fs2 + 'px Georgia,serif';
+          const wd = g.measureText(label).width; if (wd > nx - 4 && nx > 14) { fs2 = Math.max(10, Math.floor(fs2 * (nx - 4) / wd)); g.font = '600 ' + fs2 + 'px Georgia,serif'; }
+          g.fillStyle = Math.abs(ly.tl - beat) < .3 ? '#ffffff' : 'rgba(255,255,255,.82)'; g.textAlign = 'center';
+          g.fillText(label, x, Math.min(y0 + H * .94, tabBot + H * .16)); }); }
     }
     g.strokeStyle = DH.getAccent(); g.lineWidth = 2;
     g.beginPath(); g.moveTo(headX, y0 + H * .08); g.lineTo(headX, y0 + H * .94); g.stroke();
@@ -244,9 +267,15 @@
       g.fillStyle = '#14171e'; g.fillRect(px - 11 * S, py - 10 * S, 22 * S, 20 * S);
       txt(String(ev.n.f), px, py + S, 25, isBass ? BC : cur ? ACC : '#fff', 700);
       if (!isBass && ev.n.fin) txt(String(ev.n.fin), px, Y + 126 * S, 14, ACC, 700);
-      const ly = (ev.n.lyrs && ev.n.lyrs[String(ev.verse || 1)]) || ev.n.lyr || (ev.n.lyrs && (ev.n.lyrs['1'] || Object.values(ev.n.lyrs)[0]));
-      if (lyrOn && ly && ly.text && px - lastLyX > 54 * S) { lastLyX = px; txt(ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : ''), px, Y + 302 * S, 21, cur ? '#fff' : 'rgba(255,255,255,.85)', 600); }
     }
+    if (lyrOn) { const lt = lyricTimeline(); g.globalAlpha = k;
+      lt.forEach((ly, i) => { const px = tx(ly.tl); if (px < X - 30 * S || px > X + w + 30 * S) return;
+        const nx = lt[i + 1] ? tx(lt[i + 1].tl) - px : 9999, label = ly.text + ((ly.syl === 'begin' || ly.syl === 'middle') ? '-' : '');
+        let size = 21; g.font = '600 ' + size * S + 'px "DM Sans",system-ui,sans-serif';
+        const wd = g.measureText(label).width; if (wd > nx - 4 * S && nx > 16 * S) size = Math.max(11, 21 * (nx - 4 * S) / wd);
+        const past = ly.tl < beat - 1e-6;
+        g.globalAlpha = k * Math.max(0, Math.min(1, Math.min(px - X - 10 * S, X + w - 10 * S - px) / (70 * S))) * (past ? .55 : 1);
+        txt(label, px, Y + 302 * S, size, Math.abs(ly.tl - beat) < .3 ? '#fff' : 'rgba(255,255,255,.88)', 600); }); }
     g.restore();
     g.save(); g.strokeStyle = ACC; g.lineWidth = 3 * S;
     g.beginPath(); g.moveTo(PH, Y + 114 * S); g.lineTo(PH, Y + h - 12 * S); g.stroke(); g.restore();
@@ -280,6 +309,8 @@
     const msg = $('#easyKeyMsg'); if (msg) msg.textContent = 'Tom mais fácil: ' + KEYNAMES[k.mode][t] + (k.mode === 'minor' ? ' menor' : ' maior') + (best.tr ? ' (' + (best.tr > 0 ? '+' : '') + best.tr + ' semitons)' : ' (o original)') + (best.capo ? ', capo casa ' + best.capo : ', sem capo') + '.';
     rebuild(false);
   };
+  $('#verseMode').addEventListener('change', () => { prefs.verseMode = $('#verseMode').value; savePrefs();
+    if (st.sc) { st.order = DH.mxl.unroll(st.sc, { verseMode: $('#verseMode').value }); st.lyricTlFor = null; st.chordTlFor = null; rebuild(true); } });
   ['notationMode', 'lyrics'].forEach(id => $('#' + id).addEventListener('change', () => { prefs[id] = $('#' + id).value; savePrefs(); if (st.arr) { drawScoreAndChords(); frame(true); } }));
   $('#leftHand').addEventListener('change', () => frame(true));
   /* visualização do violão: inteiro / mão direita / mão esquerda / as duas mãos */
@@ -482,6 +513,7 @@
   DH.setAccent(prefs.accent || '#a6f01e'); if (accIn) accIn.value = DH.getAccent();
   // restaura preferências
   ['guitar', 'capoSel', 'lyrics'].forEach(id => { if (prefs[id]) $('#' + id).value = prefs[id]; });
+  $('#verseMode').value = prefs.verseMode === 'full' ? 'full' : 'one'; // padrão: um verso só, como W grava
   $('#mode').value = ['sacordes', 'sacordes_suave', 'simple', 'soponly'].includes(prefs.mode) ? prefs.mode : 'sacordes';
   if (prefs.transpose !== undefined) $('#transpose').value = String(prefs.transpose);
   $('#screenMode').value = 'guitar'; $('#scoreStage').classList.add('hidden'); $('#chordBar').style.display = 'none';
